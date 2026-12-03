@@ -1,0 +1,67 @@
+# Configuração comum a todos os ambientes. Valores sensíveis (URL do banco, senhas, emissor do token)
+# vêm de variáveis de ambiente em produção; veja application-dev.yml para o ambiente local.
+spring:
+  application:
+    name: nutritionist-api
+  threads:
+    virtual:
+      enabled: true
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate   # o esquema é responsabilidade exclusiva do Flyway
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    locations: classpath:db/migration
+  jackson:
+    deserialization:
+      # Campos desconhecidos são recusados: evita que o cliente pense ter definido algo (ex.: clinicId) que o servidor ignora.
+      fail-on-unknown-properties: true
+  mvc:
+    problemdetails:
+      enabled: true
+  web:
+    locale: pt_BR
+    locale-resolver: fixed
+
+server:
+  error:
+    include-message: never
+    include-stacktrace: never
+    include-binding-errors: never
+  max-http-request-header-size: 16KB
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+
+logging:
+  pattern:
+    level: "%5p [req=%X{requestId:-}]"
+
+# Documentação interativa desligada por padrão (produção); ligada nos perfis dev e test.
+springdoc:
+  api-docs:
+    enabled: false
+    path: /v3/api-docs
+  swagger-ui:
+    enabled: false
+    path: /swagger-ui.html
+  default-produces-media-type: application/json
+  writer-with-order-by-keys: true   # ordem estável para comparar a especificação salva no repositório
+
+app:
+  request:
+    max-body-bytes: 1048576   # 1 MiB
+  cors:
+    allowed-origins: []

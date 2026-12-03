@@ -1,0 +1,8 @@
+# Perfil de teste: o banco vem do Testcontainers (@ServiceConnection).
+app:
+  request:
+    max-body-bytes: 65536
+
+springdoc:
+  api-docs:
+    enabled: true

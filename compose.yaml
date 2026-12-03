@@ -1,0 +1,26 @@
+# Dependências locais de DESENVOLVIMENTO. Não use estas senhas em nenhum outro ambiente.
+name: nutritionist-api
+
+services:
+  postgres:
+    image: postgres:18.7
+    environment:
+      POSTGRES_DB: nutri
+      # Dono do esquema: usado somente pelo Flyway para criar e alterar tabelas.
+      POSTGRES_USER: nutri_owner
+      POSTGRES_PASSWORD: nutri_owner_dev
+    ports:
+      - "5432:5432"
+    volumes:
+      # No PostgreSQL 18 o volume é montado em /var/lib/postgresql (não mais em .../data).
+      - postgres-data:/var/lib/postgresql
+      # Scripts executados apenas na primeira criação do volume.
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nutri_owner -d nutri"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  postgres-data:
