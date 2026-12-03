@@ -174,6 +174,43 @@ Acessos negados (403) e ações administrativas ficam na trilha de auditoria
    deve ser decidida antes da integração. Se for usado cookie, a proteção CSRF precisa ser religada na API.
 6. MFA para profissionais deve ser exigido **no provedor de produção** antes do uso com dados reais.
 
+## Fluxo clínico pela API
+
+Todos os exemplos usam o `TOKEN` obtido acima e o consultório fictício A:
+
+```bash
+API=http://localhost:8080/api/v1/clinics/aaaaaaaa-0000-4000-8000-00000000000a
+AUTH="Authorization: Bearer $TOKEN"
+```
+
+### 1. Pacientes (RF-02)
+
+```bash
+# Cadastrar (só fullName é obrigatório)
+curl -s -X POST $API/patients -H "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"fullName":"Maria Exemplo","birthDate":"1990-05-20","phone":"+55 11 90000-0000"}'
+
+# Pesquisar por nome (ignora acentos e maiúsculas), paginado
+curl -s "$API/patients?q=maria&status=ACTIVE&page=0&size=20" -H "$AUTH"
+
+# Editar: envie a "version" que você leu
+curl -s -X PUT $API/patients/<patientId> -H "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"fullName":"Maria Exemplo da Silva","birthDate":"1990-05-20","version":0}'
+
+# Arquivar / reativar (o histórico nunca é apagado)
+curl -s -X POST $API/patients/<patientId>/archive -H "$AUTH"
+curl -s -X POST $API/patients/<patientId>/reactivate -H "$AUTH"
+```
+
+* A lista padrão mostra só ativos; use `status=ARCHIVED` ou `status=ALL` para ver arquivados.
+* Paciente arquivado continua consultável, mas não recebe novos atendimentos nem planos (409 `patient-archived`).
+
+### Edições simultâneas (controle de concorrência)
+
+Recursos editáveis trazem um campo `version`. Ao editar, envie a `version` que você leu por último.
+Se outra pessoa (ou outra aba) alterou o recurso antes, a API responde **409 `stale-version`**:
+o front-end deve recarregar os dados, mostrar o que mudou e pedir para a pessoa repetir a edição.
+
 ## Erros
 
 Todos os erros seguem `application/problem+json` (RFC 9457):
@@ -206,6 +243,7 @@ Monólito organizado por domínio em `src/main/java/br/com/nutri/api`:
 | `config.security` | Spring Security, validação do JWT e CORS |
 | `identity` | Consultórios, usuários, vínculos, papéis e o `ClinicAccessService` (autorização) |
 | `audit` | Trilha de auditoria (gravação e consulta) |
+| `patient` | Cadastro de pacientes |
 | `shared` | Peças comuns: erros (`problem+json`), filtros HTTP (ID de requisição, limite de corpo), paginação |
 
 ## Decisões registradas
@@ -216,5 +254,11 @@ Monólito organizado por domínio em `src/main/java/br/com/nutri/api`:
 * **Provedor OIDC local**: Keycloak no Compose, com realm importado de [docker/keycloak/nutri-realm.json](docker/keycloak/nutri-realm.json).
   Em produção, qualquer provedor OIDC serve; basta configurar `APP_AUTH_*`.
 * **Cadastro de usuários e vínculos**: por enquanto via banco (seed de desenvolvimento). Convites de equipe são da etapa 3 (RF-11).
+* **Paciente por profissional responsável**: cada nutricionista acessa só os pacientes que cadastrou.
+  Compartilhamento de prontuário e substituição de profissional dependem de decisão com o nutricionista
+  (ver "Decisões para validar" em REQUISITOS.md).
+* **Concorrência**: campo `version` no corpo + 409 `stale-version` (controle otimista do JPA).
+  Escolhido em vez de `ETag`/`If-Match` por ser mais simples de usar no front-end; ambos são equivalentes.
+* **Busca por nome**: coluna normalizada (`search_name`, sem acentos e minúscula) mantida pela aplicação.
 * **Auditoria somente de inclusão**: o usuário `nutri_app` não tem permissão de `UPDATE`/`DELETE` na tabela `audit_event`.
 * **Logs sem dados clínicos**: corpos de requisição nunca são registrados; cada linha de log traz o `requestId`.

@@ -43,7 +43,7 @@ public class MeController {
 
     @GetMapping
     @Transactional(readOnly = true)
-    @Operation(summary = "Dados do usuário autenticado",
+    @Operation(operationId = "getMe", summary = "Dados do usuário autenticado",
             description = "Use após o login para descobrir o clinicId usado nas demais rotas. Qualquer usuário autenticado.")
     public MeResponse me() {
         return currentUser.find().map(user -> {

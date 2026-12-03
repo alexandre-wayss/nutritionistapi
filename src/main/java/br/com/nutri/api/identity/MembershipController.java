@@ -38,7 +38,7 @@ public class MembershipController {
     }
 
     @GetMapping
-    @Operation(summary = "Listar vínculos do consultório",
+    @Operation(operationId = "listMemberships", summary = "Listar vínculos do consultório",
             description = "Permissão: MEMBERSHIP_MANAGE (papel CLINIC_ADMIN). Ordenação: data de criação, depois id.")
     public List<MembershipResponse> list(@PathVariable UUID clinicId) {
         ClinicContext ctx = access.require(clinicId, Permission.MEMBERSHIP_MANAGE);
@@ -46,7 +46,7 @@ public class MembershipController {
     }
 
     @PostMapping("/{membershipId}/deactivate")
-    @Operation(summary = "Desativar vínculo",
+    @Operation(operationId = "deactivateMembership", summary = "Desativar vínculo",
             description = "Bloqueia imediatamente as próximas operações do usuário neste consultório. "
                     + "Permissão: MEMBERSHIP_MANAGE. Não é possível desativar o próprio vínculo.")
     @ApiResponse(responseCode = "409", description = "Tentativa de desativar o próprio vínculo (code: cannot-deactivate-self)")
@@ -56,7 +56,7 @@ public class MembershipController {
     }
 
     @PostMapping("/{membershipId}/activate")
-    @Operation(summary = "Reativar vínculo", description = "Permissão: MEMBERSHIP_MANAGE.")
+    @Operation(operationId = "activateMembership", summary = "Reativar vínculo", description = "Permissão: MEMBERSHIP_MANAGE.")
     public MembershipResponse activate(@PathVariable UUID clinicId, @PathVariable UUID membershipId) {
         ClinicContext ctx = access.require(clinicId, Permission.MEMBERSHIP_MANAGE);
         return MembershipResponse.from(service.changeStatus(ctx, membershipId, MembershipStatus.ACTIVE));

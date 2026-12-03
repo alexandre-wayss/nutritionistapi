@@ -33,7 +33,7 @@ public class AuditController {
     }
 
     @GetMapping
-    @Operation(summary = "Consultar a trilha de auditoria",
+    @Operation(operationId = "searchAuditEvents", summary = "Consultar a trilha de auditoria",
             description = "Permissão: AUDIT_READ (papel CLINIC_ADMIN). Ordenação: mais recentes primeiro "
                     + "(occurredAt desc, id desc). Os eventos não contêm dados clínicos.")
     public PageResponse<AuditEventResponse> search(
