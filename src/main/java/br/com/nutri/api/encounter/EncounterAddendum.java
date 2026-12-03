@@ -4,6 +4,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import br.com.nutri.api.shared.Times;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -38,7 +39,7 @@ public class EncounterAddendum {
         this.encounterId = encounterId;
         this.authorUserId = authorUserId;
         this.text = text;
-        this.createdAt = Instant.now();
+        this.createdAt = Times.now();
     }
 
     public UUID getId() {

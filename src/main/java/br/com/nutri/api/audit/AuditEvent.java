@@ -6,6 +6,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import br.com.nutri.api.shared.Times;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -54,7 +55,7 @@ public class AuditEvent {
         this.resourceType = resourceType;
         this.resourceId = resourceId;
         this.outcome = outcome;
-        this.occurredAt = Instant.now();
+        this.occurredAt = Times.now();
         this.requestId = requestId;
     }
 

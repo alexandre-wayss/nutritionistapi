@@ -8,6 +8,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
+import br.com.nutri.api.shared.Times;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
@@ -62,7 +63,7 @@ public class Patient {
         this.clinicId = clinicId;
         this.responsibleUserId = responsibleUserId;
         this.status = PatientStatus.ACTIVE;
-        this.createdAt = Instant.now();
+        this.createdAt = Times.now();
         apply(data);
     }
 
@@ -76,7 +77,7 @@ public class Patient {
             return false;
         }
         status = PatientStatus.ARCHIVED;
-        archivedAt = Instant.now();
+        archivedAt = Times.now();
         updatedAt = archivedAt;
         return true;
     }
@@ -87,7 +88,7 @@ public class Patient {
         }
         status = PatientStatus.ACTIVE;
         archivedAt = null;
-        updatedAt = Instant.now();
+        updatedAt = Times.now();
         return true;
     }
 
@@ -101,7 +102,7 @@ public class Patient {
         this.birthDate = data.birthDate();
         this.email = blankToNull(data.email());
         this.phone = blankToNull(data.phone());
-        this.updatedAt = Instant.now();
+        this.updatedAt = Times.now();
     }
 
     private static String blankToNull(String value) {

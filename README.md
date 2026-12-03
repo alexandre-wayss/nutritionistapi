@@ -260,6 +260,44 @@ curl -s "$PAC/measurement-series?types=WEIGHT&types=WAIST_CIRCUMFERENCE&from=202
 * Medidas nunca são alteradas nem apagadas. Uma correção é uma nova linha que aponta para a anterior;
   séries e listas mostram só o valor vigente; `/history` mostra a cadeia completa.
 
+### 4. Planos alimentares versionados (RF-05, RF-06)
+
+```bash
+# Criar rascunho (pode ficar incompleto enquanto é elaborado)
+curl -s -X POST $PAC/diet-plans -H "$AUTH" -H 'Content-Type: application/json' -d '{
+  "title": "Plano inicial", "guidance": "Beber 2 litros de água por dia.",
+  "meals": [
+    {"name": "Café da manhã", "time": "07:30", "items": [
+      {"foodName": "Pão integral", "quantity": 2, "unit": "SLICE", "householdMeasure": "2 fatias",
+       "substitutions": [{"foodName": "Tapioca", "quantity": 3, "unit": "TABLESPOON"}]}]}
+  ]}'
+
+# Editar o rascunho (substitui todo o conteúdo; envie a version)
+curl -s -X PUT $PAC/diet-plans/<planId> -H "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"version":0,"content":{"title":"...","meals":[...]}}'
+
+# Publicar: vira a versão 1, imutável e vigente
+curl -s -X POST $PAC/diet-plans/<planId>/publish -H "$AUTH" -H 'Content-Type: application/json' -d '{"version":0}'
+
+# No retorno: criar revisão a partir da versão publicada, editar e publicar (vira a versão 2)
+curl -s -X POST $PAC/diet-plans/<planIdPublicado>/revisions -H "$AUTH"
+
+# Plano vigente e histórico de versões
+curl -s $PAC/diet-plans/current -H "$AUTH"
+curl -s "$PAC/diet-plans?status=PUBLISHED" -H "$AUTH"
+```
+
+* Unidades de porção: `GRAM`, `MILLILITER`, `UNIT`, `SLICE`, `TABLESPOON`, `TEASPOON`, `CUP`, `GLASS`, `PORTION`.
+  Quantidades positivas com até 2 casas decimais. `householdMeasure` é texto livre opcional ("2 colheres de sopa").
+* Publicar exige ao menos uma refeição com itens (409 `diet-plan-incomplete`) e paciente ativo.
+* Versões publicadas nunca mudam nem são apagadas (409 `diet-plan-published`; o banco também bloqueia por trigger).
+* **Garantias da publicação** (testadas em `DietPlanPublicationConcurrencyTest`):
+  * a linha do paciente é travada (`SELECT ... FOR UPDATE`), então publicações simultâneas do mesmo paciente
+    entram em fila e recebem números 1, 2, 3...;
+  * um índice único parcial no banco impede duas versões vigentes por paciente;
+  * tudo (desmarcar a vigente anterior, numerar, publicar, auditar) ocorre numa só transação:
+    se algo falhar no meio, nada fica publicado pela metade.
+
 ### Edições simultâneas (controle de concorrência)
 
 Recursos editáveis trazem um campo `version`. Ao editar, envie a `version` que você leu por último.
@@ -301,7 +339,30 @@ Monólito organizado por domínio em `src/main/java/br/com/nutri/api`:
 | `patient` | Cadastro de pacientes |
 | `encounter` | Atendimentos do prontuário e adendos |
 | `measurement` | Medidas, correções e séries de evolução |
+| `dietplan` | Planos alimentares, publicação e versões |
 | `shared` | Peças comuns: erros (`problem+json`), filtros HTTP (ID de requisição, limite de corpo), paginação |
+
+## O que já está entregue
+
+| Requisito | Situação | Onde está testado |
+| --- | --- | --- |
+| Etapa 0: build, Compose, migrações, saúde, OpenAPI, testes | Entregue | `FoundationIntegrationTest`, `OpenApiSpecTest` |
+| RF-01 / RNF-01: autenticação OIDC e isolamento entre consultórios | Entregue | `AuthenticationIntegrationTest`, `ClinicIsolationIntegrationTest` |
+| RF-02: pacientes | Entregue | `PatientIntegrationTest` |
+| RF-03: atendimentos, finalização e adendos | Entregue | `EncounterIntegrationTest` |
+| RF-04: medidas e evolução | Entregue | `MeasurementIntegrationTest` |
+| RF-05 / RF-06: planos versionados | Entregue | `DietPlanIntegrationTest`, `DietPlanPublicationConcurrencyTest` |
+| RF-07: auditoria | Entregue para os recursos acima | Verificada em cada teste de módulo |
+| RF-08 a RF-12 (agenda, catálogo, PDF, anexos, equipe, portal...) | Não iniciado (etapas 2 e 3) | — |
+
+### Pendências antes de uso com dados reais
+
+* Validar com o nutricionista as "Decisões para validar" de [REQUISITOS.md](REQUISITOS.md), em especial
+  compartilhamento de prontuário, campos indispensáveis da anamnese e atendimento a menores.
+* Escolher o provedor OIDC de produção, exigir **MFA** para profissionais e definir a estratégia de sessão do front-end.
+* RNF-03/04/06: HTTPS, segredos em cofre, criptografia de banco e backups, política de retenção, bases legais (LGPD),
+  métricas e alertas, frequência de backup com teste de restauração. Nada disso é coberto pelo ambiente local.
+* Usuários e vínculos ainda são cadastrados direto no banco; convites de equipe são o RF-11.
 
 ## Decisões registradas
 
@@ -318,4 +379,8 @@ Monólito organizado por domínio em `src/main/java/br/com/nutri/api`:
   Escolhido em vez de `ETag`/`If-Match` por ser mais simples de usar no front-end; ambos são equivalentes.
 * **Busca por nome**: coluna normalizada (`search_name`, sem acentos e minúscula) mantida pela aplicação.
 * **Auditoria somente de inclusão**: o usuário `nutri_app` não tem permissão de `UPDATE`/`DELETE` na tabela `audit_event`.
+* **Imutabilidade no banco**: atendimentos finalizados, adendos, medidas e versões publicadas de planos são
+  protegidos por triggers, além das regras na aplicação.
+* **Plano vigente**: um por paciente (premissa atual). Publicação com data futura e planos simultâneos por objetivo
+  ficam para decisão com o nutricionista.
 * **Logs sem dados clínicos**: corpos de requisição nunca são registrados; cada linha de log traz o `requestId`.

@@ -7,6 +7,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
+import br.com.nutri.api.shared.Times;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
@@ -62,11 +63,13 @@ public class Measurement {
         this.patientId = patientId;
         this.encounterId = encounterId;
         this.type = type;
-        this.value = value;
+        // Escala fixa de 2 casas, igual à coluna numeric(6,2): a resposta da gravação e a da leitura ficam iguais.
+        // O valor já foi validado com no máximo 2 casas, então não há arredondamento.
+        this.value = value.setScale(2);
         this.unit = type.unit();
         this.measuredOn = measuredOn;
         this.recordedBy = recordedBy;
-        this.recordedAt = Instant.now();
+        this.recordedAt = Times.now();
         this.correctsId = correctsId;
         this.correctionReason = correctionReason;
     }

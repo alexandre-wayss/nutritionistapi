@@ -11,6 +11,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
+import br.com.nutri.api.shared.Times;
 import java.time.Instant;
 import java.util.EnumSet;
 import java.util.HashSet;
@@ -62,7 +63,7 @@ public class ClinicMembership {
 
     public void changeStatus(MembershipStatus newStatus) {
         this.status = newStatus;
-        this.updatedAt = Instant.now();
+        this.updatedAt = Times.now();
     }
 
     public UUID getId() {

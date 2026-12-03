@@ -14,6 +14,8 @@ spring:
       hibernate:
         jdbc:
           time_zone: UTC
+        # Carrega coleções (refeições, itens) em lotes, evitando uma consulta por linha.
+        default_batch_fetch_size: 50
   flyway:
     locations: classpath:db/migration
   jackson:

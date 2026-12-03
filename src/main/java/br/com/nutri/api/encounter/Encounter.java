@@ -8,6 +8,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
+import br.com.nutri.api.shared.Times;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
@@ -62,7 +63,7 @@ public class Encounter {
         this.status = EncounterStatus.DRAFT;
         this.clinicalDate = clinicalDate;
         this.content = content;
-        this.createdAt = Instant.now();
+        this.createdAt = Times.now();
         this.updatedAt = createdAt;
     }
 
@@ -70,12 +71,12 @@ public class Encounter {
     void editDraft(LocalDate newClinicalDate, EncounterContent newContent) {
         this.clinicalDate = newClinicalDate;
         this.content = newContent;
-        this.updatedAt = Instant.now();
+        this.updatedAt = Times.now();
     }
 
     void finalizeRecord() {
         this.status = EncounterStatus.FINALIZED;
-        this.finalizedAt = Instant.now();
+        this.finalizedAt = Times.now();
         this.updatedAt = finalizedAt;
     }
 
