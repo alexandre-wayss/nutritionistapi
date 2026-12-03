@@ -1,0 +1,140 @@
+{
+  "realm": "nutri",
+  "enabled": true,
+  "displayName": "Nutritionist API (desenvolvimento)",
+  "sslRequired": "external",
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "bruteForceProtected": true,
+  "registrationAllowed": false,
+  "clients": [
+    {
+      "clientId": "nutri-web",
+      "name": "Front-end (Authorization Code + PKCE)",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "protocol": "openid-connect",
+      "redirectUris": [
+        "http://localhost:5173/*",
+        "http://localhost:8080/swagger-ui/oauth2-redirect.html"
+      ],
+      "webOrigins": [
+        "http://localhost:5173",
+        "http://localhost:8080"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:5173/*"
+      },
+      "protocolMappers": [
+        {
+          "name": "nutritionist-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "nutritionist-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "nutri-dev-cli",
+      "name": "Somente desenvolvimento: obter token pelo terminal",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "protocol": "openid-connect",
+      "protocolMappers": [
+        {
+          "name": "nutritionist-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "nutritionist-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "id": "11111111-1111-4111-8111-111111111111",
+      "username": "ana.nutri",
+      "email": "ana.nutri@exemplo.test",
+      "emailVerified": true,
+      "firstName": "Ana",
+      "lastName": "Exemplo",
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "senha-dev-123",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "id": "22222222-2222-4222-8222-222222222222",
+      "username": "bruno.nutri",
+      "email": "bruno.nutri@exemplo.test",
+      "emailVerified": true,
+      "firstName": "Bruno",
+      "lastName": "Exemplo",
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "senha-dev-123",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "id": "33333333-3333-4333-8333-333333333333",
+      "username": "carla.admin",
+      "email": "carla.admin@exemplo.test",
+      "emailVerified": true,
+      "firstName": "Carla",
+      "lastName": "Exemplo",
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "senha-dev-123",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "id": "44444444-4444-4444-8444-444444444444",
+      "username": "davi.inativo",
+      "email": "davi.inativo@exemplo.test",
+      "emailVerified": true,
+      "firstName": "Davi",
+      "lastName": "Exemplo",
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "senha-dev-123",
+          "temporary": false
+        }
+      ]
+    }
+  ]
+}

@@ -18,6 +18,7 @@ agentes de IA em [AGENTS.md](AGENTS.md).
 | PostgreSQL | 18.7 (imagem Docker `postgres:18.7`) | Mesma versão no Compose e nos testes |
 | Flyway | gerenciado pelo Spring Boot | Migrações versionadas em `src/main/resources/db/migration` |
 | springdoc-openapi | 3.2.1 | Gera a especificação OpenAPI e a Swagger UI |
+| Keycloak | 26.8.2 (imagem `quay.io/keycloak/keycloak:26.8.2`) | Provedor OIDC local com usuários fictícios |
 | Testcontainers | gerenciado pelo Spring Boot | Sobe um PostgreSQL real durante os testes |
 
 ## Pré-requisitos
@@ -31,14 +32,15 @@ agentes de IA em [AGENTS.md](AGENTS.md).
 ## Como rodar localmente
 
 ```bash
-# 1. Suba o banco de dados local (fica rodando em segundo plano)
-docker compose up -d
+# 1. Suba o banco de dados e o Keycloak (ficam rodando em segundo plano; o Keycloak leva ~30 s)
+docker compose up -d --wait
 
 # 2. Inicie a API com o perfil de desenvolvimento
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
 ```
 
-Na primeira execução o Flyway cria as tabelas automaticamente.
+Na primeira execução o Flyway cria as tabelas e, no perfil `dev`, insere os consultórios e usuários fictícios
+de [db/dev/R__dev_seed.sql](src/main/resources/db/dev/R__dev_seed.sql).
 
 Verifique se a API está no ar:
 
@@ -46,6 +48,31 @@ Verifique se a API está no ar:
 curl http://localhost:8080/actuator/health
 # {"groups":["liveness","readiness"],"status":"UP"}
 ```
+
+### Obter um token e fazer a primeira chamada
+
+O Keycloak local já vem com estes usuários **fictícios** (senha de todos: `senha-dev-123`):
+
+| Usuário | Consultório | Papéis | Serve para testar |
+| --- | --- | --- | --- |
+| `ana.nutri` | Exemplo A | NUTRITIONIST, CLINIC_ADMIN | Fluxo clínico completo (profissional único) |
+| `bruno.nutri` | Exemplo B | NUTRITIONIST, CLINIC_ADMIN | Isolamento: não enxerga nada do consultório A |
+| `carla.admin` | Exemplo A | CLINIC_ADMIN | Administração sem acesso clínico (403 nas rotas clínicas) |
+| `davi.inativo` | Exemplo A | NUTRITIONIST (vínculo **inativo**) | Bloqueio por vínculo desativado (403) |
+
+```bash
+# Pede um token ao Keycloak (cliente nutri-dev-cli, que existe SÓ no ambiente local)
+TOKEN=$(curl -s -X POST http://localhost:8180/realms/nutri/protocol/openid-connect/token \
+  -d grant_type=password -d client_id=nutri-dev-cli \
+  -d username=ana.nutri -d password=senha-dev-123 \
+  | python3 -c 'import sys,json; print(json.load(sys.stdin)["access_token"])')
+
+# Quem sou eu e em quais consultórios posso atuar?
+curl -s http://localhost:8080/api/v1/me -H "Authorization: Bearer $TOKEN"
+```
+
+O token vale 5 minutos; depois disso a API responde 401 e basta pedir outro.
+Na Swagger UI, clique em **Authorize** e cole o token (sem a palavra `Bearer`).
 
 Para parar: `Ctrl+C` na API e `docker compose down` para o banco
 (`docker compose down -v` também apaga os dados locais).
@@ -58,6 +85,7 @@ Para parar: `Ctrl+C` na API e `docker compose down` para o banco
 | Swagger UI (documentação interativa, só no perfil `dev`) | http://localhost:8080/swagger-ui.html |
 | Especificação OpenAPI (JSON) | http://localhost:8080/v3/api-docs |
 | PostgreSQL | localhost:5432, banco `nutri` |
+| Keycloak (OIDC) | http://localhost:8180 (console: `/admin`, usuário `admin` / senha `admin`, só local) |
 
 ### Usuários do banco (privilégio mínimo)
 
@@ -77,6 +105,11 @@ na primeira vez que o volume do banco é criado.
 
 Os testes de integração sobem um PostgreSQL 18 em contêiner (Testcontainers), por isso o Docker precisa estar
 rodando. Não é preciso ter o `docker compose up` ativo para os testes.
+
+Os testes não usam o Keycloak: eles assinam tokens com uma chave RSA gerada em memória
+([TestJwt](src/test/java/br/com/nutri/api/support/TestJwt.java)) e aplicam **as mesmas regras** de validação da
+produção. Assim cobrem token ausente, expirado, com emissor, audiência ou assinatura incorretos, papel sem permissão,
+vínculo desativado e acesso a outro consultório, com dados sintéticos de dois consultórios.
 
 ### Especificação OpenAPI versionada
 
@@ -98,8 +131,48 @@ Em outros ambientes, informe por variáveis de ambiente:
 | `SPRING_DATASOURCE_URL` | `jdbc:postgresql://db.interno:5432/nutri` | Endereço do banco |
 | `SPRING_DATASOURCE_USERNAME` / `SPRING_DATASOURCE_PASSWORD` | `nutri_app` / *(segredo)* | Usuário da aplicação (só DML) |
 | `SPRING_FLYWAY_USER` / `SPRING_FLYWAY_PASSWORD` | `nutri_owner` / *(segredo)* | Usuário das migrações |
+| `APP_AUTH_ISSUER` | `https://login.exemplo.com.br/realms/nutri` | Emissor exato esperado no token (`iss`) |
+| `APP_AUTH_JWK_SET_URI` | `https://login.exemplo.com.br/realms/nutri/protocol/openid-connect/certs` | Chaves públicas do provedor |
+| `APP_AUTH_AUDIENCE` | `nutritionist-api` | Audiência exigida no token (`aud`) |
 | `APP_CORS_ALLOWED_ORIGINS` | `https://app.exemplo.com.br` | Origens de navegador autorizadas |
 | `APP_REQUEST_MAX_BODY_BYTES` | `1048576` | Tamanho máximo do corpo da requisição |
+
+## Autenticação e permissões
+
+* A API é um *resource server*: aceita apenas `Authorization: Bearer <access token JWT>` emitido pelo provedor OIDC.
+  Ela verifica **assinatura, emissor (`iss`), audiência (`aud`), validade (`exp`) e `sub`**.
+* O usuário é identificado pelo par emissor + `sub` do token. Papéis **não** vêm do token: vêm do vínculo
+  do usuário com o consultório, lido do banco **a cada requisição**. Desativar um vínculo bloqueia a próxima chamada.
+* As rotas de dados ficam sob `/api/v1/clinics/{clinicId}/...`. O `clinicId` da URL só escolhe o consultório;
+  o acesso é sempre conferido no vínculo.
+
+| Situação | Resposta |
+| --- | --- |
+| Sem token, token expirado ou inválido | 401 `unauthorized` |
+| Consultório sem vínculo, inexistente, ou recurso de outro consultório | 404 `not-found` (não revela que existe) |
+| Vínculo inativo | 403 `membership-inactive` |
+| Papel sem a permissão necessária | 403 `insufficient-permission` |
+
+| Papel | Permissões |
+| --- | --- |
+| `NUTRITIONIST` | `PATIENT_MANAGE`, `RECORD_READ`, `RECORD_WRITE`, `DIET_PLAN_PUBLISH` |
+| `CLINIC_ADMIN` | `MEMBERSHIP_MANAGE`, `AUDIT_READ` (sem acesso clínico) |
+| `RECEPTIONIST` | nenhuma ainda (reservado para a agenda, etapa 2) |
+
+Acessos negados (403) e ações administrativas ficam na trilha de auditoria
+(`GET /api/v1/clinics/{clinicId}/audit-events`, apenas `CLINIC_ADMIN`).
+
+### Como o futuro front-end deve autenticar
+
+1. Usar **Authorization Code com PKCE** (S256) no cliente público `nutri-web` do provedor OIDC, com uma biblioteca
+   OIDC mantida (ex.: `oidc-client-ts`). Nunca usar o fluxo de senha (`nutri-dev-cli` existe só no ambiente local).
+2. Guardar o access token **em memória** e enviá-lo no cabeçalho `Authorization`. A API não usa cookies.
+3. Após o login, chamar `GET /api/v1/me` para obter o `clinicId` e os papéis, e montar o menu a partir deles.
+4. **Sessão vencida**: ao receber 401, tentar renovar o token silenciosamente (refresh token ou nova autorização);
+   se falhar, redirecionar ao login. Ao receber 403, mostrar "sem permissão", sem repetir a chamada.
+5. A estratégia final de sessão no navegador (token em memória + refresh rotativo, ou um BFF com cookie de sessão)
+   deve ser decidida antes da integração. Se for usado cookie, a proteção CSRF precisa ser religada na API.
+6. MFA para profissionais deve ser exigido **no provedor de produção** antes do uso com dados reais.
 
 ## Erros
 
@@ -130,11 +203,18 @@ Monólito organizado por domínio em `src/main/java/br/com/nutri/api`:
 | Pacote | Conteúdo |
 | --- | --- |
 | `config` | Configurações da aplicação e OpenAPI |
-| `shared` | Peças comuns: erros (`problem+json`) e filtros HTTP (ID de requisição, limite de corpo) |
+| `config.security` | Spring Security, validação do JWT e CORS |
+| `identity` | Consultórios, usuários, vínculos, papéis e o `ClinicAccessService` (autorização) |
+| `audit` | Trilha de auditoria (gravação e consulta) |
+| `shared` | Peças comuns: erros (`problem+json`), filtros HTTP (ID de requisição, limite de corpo), paginação |
 
 ## Decisões registradas
 
 * **Monólito por domínio**: um único serviço, com pacotes separados por assunto, mais simples de operar no início.
 * **Identificadores opacos**: UUID gerado pelo servidor.
 * **Fuso horário**: instantes gravados em UTC (`timestamptz`); datas civis como `date`.
+* **Provedor OIDC local**: Keycloak no Compose, com realm importado de [docker/keycloak/nutri-realm.json](docker/keycloak/nutri-realm.json).
+  Em produção, qualquer provedor OIDC serve; basta configurar `APP_AUTH_*`.
+* **Cadastro de usuários e vínculos**: por enquanto via banco (seed de desenvolvimento). Convites de equipe são da etapa 3 (RF-11).
+* **Auditoria somente de inclusão**: o usuário `nutri_app` não tem permissão de `UPDATE`/`DELETE` na tabela `audit_event`.
 * **Logs sem dados clínicos**: corpos de requisição nunca são registrados; cada linha de log traz o `requestId`.

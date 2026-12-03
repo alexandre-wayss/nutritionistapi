@@ -1,5 +1,10 @@
 # Perfil de teste: o banco vem do Testcontainers (@ServiceConnection).
 app:
+  auth:
+    # Nos testes os tokens são assinados por uma chave gerada em memória (ver TestJwtConfiguration).
+    issuer: https://issuer.test/realms/nutri
+    jwk-set-uri: http://localhost:1/unused
+    audience: nutritionist-api
   request:
     max-body-bytes: 65536
 

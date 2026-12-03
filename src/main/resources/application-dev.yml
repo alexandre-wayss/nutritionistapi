@@ -7,8 +7,15 @@ spring:
   flyway:
     user: nutri_owner          # dono do esquema: só o Flyway altera tabelas
     password: nutri_owner_dev
+    # db/dev contém dados FICTÍCIOS (consultórios e usuários de teste) e só é aplicado neste perfil.
+    locations: classpath:db/migration,classpath:db/dev
 
 app:
+  auth:
+    # Keycloak local do Docker Compose (realm "nutri").
+    issuer: http://localhost:8180/realms/nutri
+    jwk-set-uri: http://localhost:8180/realms/nutri/protocol/openid-connect/certs
+    audience: nutritionist-api
   cors:
     allowed-origins:
       - http://localhost:5173  # futuro front-end local
