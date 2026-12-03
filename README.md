@@ -205,6 +205,34 @@ curl -s -X POST $API/patients/<patientId>/reactivate -H "$AUTH"
 * A lista padrão mostra só ativos; use `status=ARCHIVED` ou `status=ALL` para ver arquivados.
 * Paciente arquivado continua consultável, mas não recebe novos atendimentos nem planos (409 `patient-archived`).
 
+### 2. Atendimentos no prontuário (RF-03)
+
+```bash
+PAC=$API/patients/<patientId>
+
+# Abrir um atendimento (rascunho). clinicalDate é opcional: padrão = hoje no fuso do consultório.
+curl -s -X POST $PAC/encounters -H "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"clinicalDate":"2026-03-15","content":{"anamnesis":"Relata cansaço à tarde.","goals":"Mais disposição."}}'
+
+# Editar o rascunho (substitui data e conteúdo; envie a version)
+curl -s -X PUT $PAC/encounters/<encounterId> -H "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"clinicalDate":"2026-03-15","content":{"anamnesis":"...","assessment":"...","conduct":"..."},"version":0}'
+
+# Finalizar: o registro fica imutável
+curl -s -X POST $PAC/encounters/<encounterId>/finalize -H "$AUTH" -H 'Content-Type: application/json' -d '{"version":1}'
+
+# Corrigir um atendimento finalizado: adendo identificado e datado
+curl -s -X POST $PAC/encounters/<encounterId>/addenda -H "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"text":"Correção: a intolerância é à lactose."}'
+```
+
+| Estado | O que é possível |
+| --- | --- |
+| `DRAFT` | Editar (só o autor), finalizar |
+| `FINALIZED` | Ler e adicionar adendos. Editar ou finalizar de novo → 409 `encounter-finalized` |
+
+O banco também impede alterar um atendimento finalizado ou apagar adendos (triggers na migração `V4`).
+
 ### Edições simultâneas (controle de concorrência)
 
 Recursos editáveis trazem um campo `version`. Ao editar, envie a `version` que você leu por último.
@@ -244,6 +272,7 @@ Monólito organizado por domínio em `src/main/java/br/com/nutri/api`:
 | `identity` | Consultórios, usuários, vínculos, papéis e o `ClinicAccessService` (autorização) |
 | `audit` | Trilha de auditoria (gravação e consulta) |
 | `patient` | Cadastro de pacientes |
+| `encounter` | Atendimentos do prontuário e adendos |
 | `shared` | Peças comuns: erros (`problem+json`), filtros HTTP (ID de requisição, limite de corpo), paginação |
 
 ## Decisões registradas

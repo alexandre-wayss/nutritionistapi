@@ -19,6 +19,9 @@ security:
 tags:
 - description: Usuários vinculados ao consultório
   name: Vínculos
+- description: "Prontuário: atendimentos, finalização e adendos (RF-03). Leitura:\
+    \ RECORD_READ; escrita: RECORD_WRITE (papel NUTRITIONIST)."
+  name: Atendimentos
 - description: "Cadastro de pacientes (RF-02). Permissão: PATIENT_MANAGE (NUTRITIONIST).\
     \ Cada nutricionista vê apenas os pacientes sob sua responsabilidade."
   name: Pacientes
@@ -56,6 +59,12 @@ paths:
           - PATIENT_UPDATED
           - PATIENT_ARCHIVED
           - PATIENT_REACTIVATED
+          - ENCOUNTER_CREATED
+          - ENCOUNTER_LISTED
+          - ENCOUNTER_READ
+          - ENCOUNTER_UPDATED
+          - ENCOUNTER_FINALIZED
+          - ENCOUNTER_ADDENDUM_ADDED
       - description: Filtra por recurso
         in: query
         name: resourceId
@@ -618,6 +627,416 @@ paths:
       summary: Arquivar paciente
       tags:
       - Pacientes
+  /api/v1/clinics/{clinicId}/patients/{patientId}/encounters:
+    get:
+      description: "Retorna resumos sem conteúdo clínico. Ordenação: data clínica\
+        \ (mais recente primeiro), depois data de registro e id."
+      operationId: listEncounters
+      parameters:
+      - in: path
+        name: clinicId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: patientId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: page
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+          minimum: 0
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 20
+          maximum: 100
+          minimum: 1
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageResponseEncounterSummary"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Requisição inválida (validation-error, malformed-request,\
+            \ invalid-parameter)"
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Credencial ausente, inválida ou expirada (unauthorized)"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Vínculo inativo ou papel sem permissão (membership-inactive,\
+            \ insufficient-permission)"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Recurso inexistente ou de outro consultório (not-found)
+      summary: Listar atendimentos do paciente
+      tags:
+      - Atendimentos
+    post:
+      description: Exige paciente ativo (409 patient-archived). O profissional é quem
+        está logado.
+      operationId: openEncounter
+      parameters:
+      - in: path
+        name: clinicId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: patientId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EncounterCreateRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EncounterResponse"
+          description: Rascunho criado
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Requisição inválida (validation-error, malformed-request,\
+            \ invalid-parameter)"
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Credencial ausente, inválida ou expirada (unauthorized)"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Vínculo inativo ou papel sem permissão (membership-inactive,\
+            \ insufficient-permission)"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Recurso inexistente ou de outro consultório (not-found)
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Conflito com o estado atual (ex.: stale-version)"
+      summary: Abrir atendimento (rascunho)
+      tags:
+      - Atendimentos
+  /api/v1/clinics/{clinicId}/patients/{patientId}/encounters/{encounterId}:
+    get:
+      description: Inclui os adendos.
+      operationId: getEncounter
+      parameters:
+      - in: path
+        name: clinicId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: patientId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: encounterId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EncounterResponse"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Requisição inválida (validation-error, malformed-request,\
+            \ invalid-parameter)"
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Credencial ausente, inválida ou expirada (unauthorized)"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Vínculo inativo ou papel sem permissão (membership-inactive,\
+            \ insufficient-permission)"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Recurso inexistente ou de outro consultório (not-found)
+      summary: Consultar atendimento
+      tags:
+      - Atendimentos
+    put:
+      description: "Só o autor edita, e só enquanto é rascunho (409 encounter-finalized).\
+        \ Envie a version lida (409 stale-version)."
+      operationId: updateEncounter
+      parameters:
+      - in: path
+        name: clinicId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: patientId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: encounterId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EncounterUpdateRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EncounterResponse"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Requisição inválida (validation-error, malformed-request,\
+            \ invalid-parameter)"
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Credencial ausente, inválida ou expirada (unauthorized)"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Vínculo inativo ou papel sem permissão (membership-inactive,\
+            \ insufficient-permission)"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Recurso inexistente ou de outro consultório (not-found)
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Conflito com o estado atual (ex.: stale-version)"
+      summary: Editar rascunho
+      tags:
+      - Atendimentos
+  /api/v1/clinics/{clinicId}/patients/{patientId}/encounters/{encounterId}/addenda:
+    post:
+      description: Correção identificada e datada de um atendimento finalizado (409
+        encounter-not-finalized se ainda for rascunho). O registro original fica preservado.
+      operationId: addEncounterAddendum
+      parameters:
+      - in: path
+        name: clinicId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: patientId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: encounterId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddendumCreateRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AddendumResponse"
+          description: Adendo criado
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Requisição inválida (validation-error, malformed-request,\
+            \ invalid-parameter)"
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Credencial ausente, inválida ou expirada (unauthorized)"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Vínculo inativo ou papel sem permissão (membership-inactive,\
+            \ insufficient-permission)"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Recurso inexistente ou de outro consultório (not-found)
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Conflito com o estado atual (ex.: stale-version)"
+      summary: Adicionar adendo
+      tags:
+      - Atendimentos
+  /api/v1/clinics/{clinicId}/patients/{patientId}/encounters/{encounterId}/finalize:
+    post:
+      description: "Fecha o registro preservando autoria e momento. Depois disso,\
+        \ só adendos."
+      operationId: finalizeEncounter
+      parameters:
+      - in: path
+        name: clinicId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: patientId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: encounterId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VersionRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EncounterResponse"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Requisição inválida (validation-error, malformed-request,\
+            \ invalid-parameter)"
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Credencial ausente, inválida ou expirada (unauthorized)"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Vínculo inativo ou papel sem permissão (membership-inactive,\
+            \ insufficient-permission)"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Recurso inexistente ou de outro consultório (not-found)
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Conflito com o estado atual (ex.: stale-version)"
+      summary: Finalizar atendimento
+      tags:
+      - Atendimentos
   /api/v1/clinics/{clinicId}/patients/{patientId}/reactivate:
     post:
       description: Idempotente.
@@ -714,6 +1133,32 @@ paths:
       - Usuário atual
 components:
   schemas:
+    AddendumCreateRequest:
+      type: object
+      properties:
+        text:
+          type: string
+          description: Texto da correção
+          example: "Correção: a intolerância é à lactose, não ao glúten."
+          maxLength: 10000
+          minLength: 0
+      required:
+      - text
+    AddendumResponse:
+      type: object
+      description: "Adendo: correção identificada e datada"
+      properties:
+        authorUserId:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        text:
+          type: string
     AuditEventResponse:
       type: object
       description: Evento da trilha de auditoria (sem conteúdo clínico)
@@ -731,6 +1176,12 @@ components:
           - PATIENT_UPDATED
           - PATIENT_ARCHIVED
           - PATIENT_REACTIVATED
+          - ENCOUNTER_CREATED
+          - ENCOUNTER_LISTED
+          - ENCOUNTER_READ
+          - ENCOUNTER_UPDATED
+          - ENCOUNTER_FINALIZED
+          - ENCOUNTER_ADDENDUM_ADDED
           example: PATIENT_CREATED
         actorUserId:
           type: string
@@ -756,6 +1207,155 @@ components:
         resourceType:
           type: string
           example: PATIENT
+    EncounterContent:
+      type: object
+      description: Registro clínico do atendimento. Todos os campos são opcionais.
+      properties:
+        anamnesis:
+          type: string
+          description: Anamnese
+          example: Relata cansaço no fim da tarde. Sem doenças crônicas.
+          maxLength: 20000
+          minLength: 0
+        assessment:
+          type: string
+          description: Avaliação
+          example: IMC dentro da faixa de sobrepeso.
+          maxLength: 20000
+          minLength: 0
+        conduct:
+          type: string
+          description: Conduta
+          example: Plano alimentar com fracionamento em 5 refeições.
+          maxLength: 20000
+          minLength: 0
+        goals:
+          type: string
+          description: Objetivos
+          example: Melhorar disposição e reduzir 3 kg em 3 meses.
+          maxLength: 20000
+          minLength: 0
+        habits:
+          type: string
+          description: Hábitos
+          example: Caminha 2x/semana. Dorme 6 h por noite.
+          maxLength: 20000
+          minLength: 0
+        observations:
+          type: string
+          description: Observações
+          example: Prefere refeições rápidas no almoço.
+          maxLength: 20000
+          minLength: 0
+        restrictionsAndAllergies:
+          type: string
+          description: Restrições e alergias
+          example: Intolerância à lactose.
+          maxLength: 20000
+          minLength: 0
+    EncounterCreateRequest:
+      type: object
+      properties:
+        clinicalDate:
+          type: string
+          format: date
+          description: "Dia do atendimento. Se omitido, usa a data de hoje no fuso\
+            \ do consultório."
+          example: 2026-03-15
+        content:
+          $ref: "#/components/schemas/EncounterContent"
+          description: Registro clínico inicial (opcional)
+    EncounterResponse:
+      type: object
+      description: Atendimento completo com adendos
+      properties:
+        addenda:
+          type: array
+          items:
+            $ref: "#/components/schemas/AddendumResponse"
+        clinicalDate:
+          type: string
+          format: date
+          description: Data clínica
+          example: 2026-03-15
+        content:
+          $ref: "#/components/schemas/EncounterContent"
+        createdAt:
+          type: string
+          format: date-time
+          description: Momento do registro
+        finalizedAt:
+          type: string
+          format: date-time
+          description: Momento da finalização
+        id:
+          type: string
+          format: uuid
+        patientId:
+          type: string
+          format: uuid
+        professionalUserId:
+          type: string
+          format: uuid
+          description: Profissional que abriu o atendimento
+        status:
+          type: string
+          enum:
+          - DRAFT
+          - FINALIZED
+        updatedAt:
+          type: string
+          format: date-time
+        version:
+          type: integer
+          format: int64
+          example: 0
+    EncounterSummary:
+      type: object
+      description: Resumo do atendimento (sem conteúdo clínico)
+      properties:
+        clinicalDate:
+          type: string
+          format: date
+          example: 2026-03-15
+        createdAt:
+          type: string
+          format: date-time
+        finalizedAt:
+          type: string
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        patientId:
+          type: string
+          format: uuid
+        professionalUserId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+          - DRAFT
+          - FINALIZED
+    EncounterUpdateRequest:
+      type: object
+      description: Substitui data e conteúdo do rascunho.
+      properties:
+        clinicalDate:
+          type: string
+          format: date
+          example: 2026-03-15
+        content:
+          $ref: "#/components/schemas/EncounterContent"
+        version:
+          type: integer
+          format: int64
+          description: Versão lida por último
+          example: 0
+      required:
+      - content
+      - version
     MeResponse:
       type: object
       description: Usuário autenticado
@@ -828,6 +1428,35 @@ components:
           description: Itens desta página
           items:
             $ref: "#/components/schemas/AuditEventResponse"
+        page:
+          type: integer
+          format: int32
+          description: "Número da página, começando em 0"
+          example: 0
+        size:
+          type: integer
+          format: int32
+          description: Tamanho da página
+          example: 20
+        totalItems:
+          type: integer
+          format: int64
+          description: Total de itens em todas as páginas
+          example: 42
+        totalPages:
+          type: integer
+          format: int32
+          description: Total de páginas
+          example: 3
+    PageResponseEncounterSummary:
+      type: object
+      description: Página de resultados
+      properties:
+        items:
+          type: array
+          description: Itens desta página
+          items:
+            $ref: "#/components/schemas/EncounterSummary"
         page:
           type: integer
           format: int32
@@ -978,6 +1607,16 @@ components:
           example: 0
       required:
       - fullName
+      - version
+    VersionRequest:
+      type: object
+      description: Confirma a versão sobre a qual a ação é feita
+      properties:
+        version:
+          type: integer
+          format: int64
+          example: 1
+      required:
       - version
   securitySchemes:
     bearerAuth:
