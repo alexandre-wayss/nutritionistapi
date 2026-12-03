@@ -2202,6 +2202,13 @@ components:
           format: uuid
         text:
           type: string
+    Amount:
+      type: object
+      properties:
+        amount:
+          type: number
+        code:
+          type: string
     AuditEventResponse:
       type: object
       description: Evento da trilha de auditoria (sem conteúdo clínico)
@@ -2287,11 +2294,32 @@ components:
     DietPlanItem:
       type: object
       properties:
+        calculated:
+          type: boolean
+          description: "Somente leitura: verdadeiro quando os nutrientes foram calculados"
+          readOnly: true
+        catalogFoodId:
+          type: string
+          format: uuid
+          description: Alimento do catálogo (RF-09)
+        catalogPortionPosition:
+          type: integer
+          format: int32
+          description: Medida caseira do catálogo para esse alimento
+          example: 1
+          exclusiveMinimum: 0
         foodName:
           type: string
           example: Pão integral
           maxLength: 200
           minLength: 0
+        gramWeight:
+          type: number
+          description: "Peso total do item em gramas, para medidas que o catálogo\
+            \ não conhece"
+          example: 15
+          maximum: 100000
+          minimum: 0.01
         householdMeasure:
           type: string
           example: 2 fatias
@@ -2301,13 +2329,19 @@ components:
           type: string
           maxLength: 1000
           minLength: 0
+        nutrition:
+          $ref: "#/components/schemas/ItemNutrition"
+          description: "Somente leitura: cópia dos nutrientes calculados ao salvar"
+          readOnly: true
         quantity:
           type: number
           example: 2
           exclusiveMinimum: 0
         substitutions:
           type: array
-          description: Substituições opcionais (alternativas equivalentes)
+          description: "Substituições opcionais (alternativas equivalentes). També\
+            m podem ser ligadas ao catálogo e recebem os nutrientes, mas não entram\
+            \ nos totais."
           items:
             $ref: "#/components/schemas/DietPlanPortion"
           maxItems: 10
@@ -2359,11 +2393,35 @@ components:
       type: object
       description: Alimento com quantidade e unidade
       properties:
+        calculated:
+          type: boolean
+          description: "Somente leitura: verdadeiro quando os nutrientes foram calculados"
+          readOnly: true
+        catalogFoodId:
+          type: string
+          format: uuid
+          description: Alimento do catálogo (RF-09). Sem ele o item é texto livre
+            e não entra no cálculo.
+        catalogPortionPosition:
+          type: integer
+          format: int32
+          description: Medida caseira do catálogo para esse alimento (posição em `portions`
+            do alimento). Converte a quantidade em gramas. Não combina com `gramWeight`.
+          example: 1
+          exclusiveMinimum: 0
         foodName:
           type: string
           example: Pão integral
           maxLength: 200
           minLength: 0
+        gramWeight:
+          type: number
+          description: "Peso total do item em gramas, informado pelo profissional,\
+            \ para medidas que o catálogo não conhece. Não combina com `catalogPortionPosition`\
+            \ nem com unidade GRAM."
+          example: 15
+          maximum: 100000
+          minimum: 0.01
         householdMeasure:
           type: string
           description: Medida caseira livre
@@ -2375,6 +2433,12 @@ components:
           example: Pode tostar.
           maxLength: 1000
           minLength: 0
+        nutrition:
+          $ref: "#/components/schemas/ItemNutrition"
+          description: "Somente leitura: cópia dos nutrientes calculados ao salvar.\
+            \ Em planos publicados nunca muda. Valores informativos, para revisão\
+            \ do nutricionista."
+          readOnly: true
         quantity:
           type: number
           description: Quantidade (até 2 casas decimais)
@@ -2756,6 +2820,19 @@ components:
           type: string
           description: Versão da fonte
           example: 2018-04
+    ItemNutrition:
+      type: object
+      properties:
+        grams:
+          type: number
+        nutrients:
+          type: array
+          items:
+            $ref: "#/components/schemas/Amount"
+        sourceCode:
+          type: string
+        sourceVersion:
+          type: string
     MeResponse:
       type: object
       description: Usuário autenticado

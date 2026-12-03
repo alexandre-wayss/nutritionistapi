@@ -2,6 +2,8 @@ package br.com.nutri.api.dietplan;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -28,16 +30,34 @@ public final class DietPlanDtos {
             @Schema(example = "SLICE", requiredMode = Schema.RequiredMode.REQUIRED) @NotNull PortionUnit unit,
             @Schema(description = "Medida caseira livre", example = "2 fatias finas") @Size(max = 100)
             String householdMeasure,
-            @Schema(example = "Pode tostar.") @Size(max = 1000) String notes) {
+            @Schema(example = "Pode tostar.") @Size(max = 1000) String notes,
+            @Schema(description = "Alimento do catálogo (RF-09). Sem ele o item é texto livre e não entra no cálculo.")
+            UUID catalogFoodId,
+            @Schema(description = "Medida caseira do catálogo para esse alimento (posição em `portions` do alimento). "
+                    + "Converte a quantidade em gramas. Não combina com `gramWeight`.", example = "1")
+            @Positive Integer catalogPortionPosition,
+            @Schema(description = "Peso total do item em gramas, informado pelo profissional, para medidas que o "
+                    + "catálogo não conhece. Não combina com `catalogPortionPosition` nem com unidade GRAM.",
+                    example = "15")
+            @DecimalMin("0.01") @DecimalMax("100000") @Digits(integer = 6, fraction = 2) BigDecimal gramWeight,
+            @Schema(description = "Somente leitura: verdadeiro quando os nutrientes foram calculados",
+                    accessMode = Schema.AccessMode.READ_ONLY) Boolean calculated,
+            @Schema(description = "Somente leitura: cópia dos nutrientes calculados ao salvar. Em planos publicados "
+                    + "nunca muda. Valores informativos, para revisão do nutricionista.",
+                    accessMode = Schema.AccessMode.READ_ONLY) ItemNutrition nutrition) {
 
         FoodPortion toPortion() {
             // Escala fixa de 2 casas (coluna numeric(8,2)); já validado com no máximo 2 casas, sem arredondamento.
+            // A cópia dos nutrientes nunca vem do cliente: é calculada no servidor.
             return new FoodPortion(foodName.strip(), quantity.setScale(2), unit, blankToNull(householdMeasure),
-                    blankToNull(notes));
+                    blankToNull(notes), catalogFoodId, catalogPortionPosition,
+                    gramWeight == null ? null : gramWeight.setScale(2), null);
         }
 
         static Portion from(FoodPortion p) {
-            return new Portion(p.foodName(), p.quantity(), p.unit(), p.householdMeasure(), p.notes());
+            return new Portion(p.foodName(), p.quantity(), p.unit(), p.householdMeasure(), p.notes(),
+                    p.catalogFoodId(), p.catalogPortionPosition(), p.gramWeight(), p.nutrition() != null,
+                    p.nutrition());
         }
     }
 
@@ -50,19 +70,31 @@ public final class DietPlanDtos {
             @Schema(example = "SLICE", requiredMode = Schema.RequiredMode.REQUIRED) @NotNull PortionUnit unit,
             @Schema(example = "2 fatias") @Size(max = 100) String householdMeasure,
             @Size(max = 1000) String notes,
-            @Schema(description = "Substituições opcionais (alternativas equivalentes)")
+            @Schema(description = "Alimento do catálogo (RF-09)") UUID catalogFoodId,
+            @Schema(description = "Medida caseira do catálogo para esse alimento", example = "1")
+            @Positive Integer catalogPortionPosition,
+            @Schema(description = "Peso total do item em gramas, para medidas que o catálogo não conhece",
+                    example = "15")
+            @DecimalMin("0.01") @DecimalMax("100000") @Digits(integer = 6, fraction = 2) BigDecimal gramWeight,
+            @Schema(description = "Somente leitura: verdadeiro quando os nutrientes foram calculados",
+                    accessMode = Schema.AccessMode.READ_ONLY) Boolean calculated,
+            @Schema(description = "Somente leitura: cópia dos nutrientes calculados ao salvar",
+                    accessMode = Schema.AccessMode.READ_ONLY) ItemNutrition nutrition,
+            @Schema(description = "Substituições opcionais (alternativas equivalentes). Também podem ser ligadas ao "
+                    + "catálogo e recebem os nutrientes, mas não entram nos totais.")
             @Size(max = 10) List<@Valid @NotNull Portion> substitutions) {
 
         DietPlanContent.Item toContent() {
             List<FoodPortion> subs = substitutions == null ? List.of()
                     : substitutions.stream().map(Portion::toPortion).toList();
-            return new DietPlanContent.Item(
-                    new Portion(foodName, quantity, unit, householdMeasure, notes).toPortion(), subs);
+            return new DietPlanContent.Item(new Portion(foodName, quantity, unit, householdMeasure, notes,
+                    catalogFoodId, catalogPortionPosition, gramWeight, null, null).toPortion(), subs);
         }
 
         static Item from(DietPlanContent.Item item) {
             FoodPortion p = item.portion();
-            return new Item(p.foodName(), p.quantity(), p.unit(), p.householdMeasure(), p.notes(),
+            return new Item(p.foodName(), p.quantity(), p.unit(), p.householdMeasure(), p.notes(), p.catalogFoodId(),
+                    p.catalogPortionPosition(), p.gramWeight(), p.nutrition() != null, p.nutrition(),
                     item.substitutions().stream().map(Portion::from).toList());
         }
     }

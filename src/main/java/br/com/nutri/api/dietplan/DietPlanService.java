@@ -29,11 +29,14 @@ public class DietPlanService {
     private final DietPlanRepository plans;
     private final PatientAccess patientAccess;
     private final AuditService audit;
+    private final PlanNutritionCalculator nutrition;
 
-    public DietPlanService(DietPlanRepository plans, PatientAccess patientAccess, AuditService audit) {
+    public DietPlanService(DietPlanRepository plans, PatientAccess patientAccess, AuditService audit,
+            PlanNutritionCalculator nutrition) {
         this.plans = plans;
         this.patientAccess = patientAccess;
         this.audit = audit;
+        this.nutrition = nutrition;
     }
 
     /**
@@ -50,7 +53,8 @@ public class DietPlanService {
     @Transactional
     public DietPlanView createDraft(ClinicContext ctx, UUID patientId, DietPlanContent content) {
         patientAccess.requireActive(ctx, patientId);
-        DietPlan plan = plans.save(new DietPlan(ctx.clinicId(), patientId, ctx.userId(), null, content));
+        DietPlan plan = plans.save(new DietPlan(ctx.clinicId(), patientId, ctx.userId(), null,
+                nutrition.apply(content, false)));
         audit.recordSuccess(ctx, AuditAction.DIET_PLAN_CREATED, RESOURCE, plan.getId());
         return DietPlanView.of(plan);
     }
@@ -65,7 +69,8 @@ public class DietPlanService {
                     "Só é possível criar uma revisão a partir de uma versão publicada.");
         }
         DietPlan draft = plans.save(
-                new DietPlan(ctx.clinicId(), patientId, ctx.userId(), source.getId(), source.toContent()));
+                new DietPlan(ctx.clinicId(), patientId, ctx.userId(), source.getId(),
+                        nutrition.apply(source.toContent(), true)));
         audit.recordSuccess(ctx, AuditAction.DIET_PLAN_REVISION_CREATED, RESOURCE, draft.getId());
         return DietPlanView.of(draft);
     }
@@ -75,7 +80,7 @@ public class DietPlanService {
             DietPlanContent content) {
         DietPlan plan = findDraft(ctx, patientId, planId, expectedVersion);
         plans.deleteMealsOf(plan.getId());
-        plan.replaceContent(content);
+        plan.replaceContent(nutrition.apply(content, false));
         // A entidade já é gerenciada nesta transação: basta gravar (flush). Um save() faria merge, que tentaria
         // buscar no banco as refeições novas ainda não gravadas.
         plans.flush();
