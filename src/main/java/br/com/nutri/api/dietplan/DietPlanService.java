@@ -2,9 +2,13 @@ package br.com.nutri.api.dietplan;
 
 import br.com.nutri.api.audit.AuditAction;
 import br.com.nutri.api.audit.AuditService;
+import br.com.nutri.api.catalog.Nutrient;
+import br.com.nutri.api.catalog.NutrientRepository;
 import br.com.nutri.api.identity.ClinicContext;
 import br.com.nutri.api.patient.PatientAccess;
 import br.com.nutri.api.shared.error.ApiException;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -30,24 +34,28 @@ public class DietPlanService {
     private final PatientAccess patientAccess;
     private final AuditService audit;
     private final PlanNutritionCalculator nutrition;
+    private final NutrientRepository nutrientCatalog;
 
     public DietPlanService(DietPlanRepository plans, PatientAccess patientAccess, AuditService audit,
-            PlanNutritionCalculator nutrition) {
+            PlanNutritionCalculator nutrition, NutrientRepository nutrientCatalog) {
         this.plans = plans;
         this.patientAccess = patientAccess;
         this.audit = audit;
         this.nutrition = nutrition;
+        this.nutrientCatalog = nutrientCatalog;
     }
 
     /**
      * Plano com conteúdo já carregado. Montado dentro da transação, porque refeições e itens são carregados sob
      * demanda e não podem ser lidos depois que ela termina.
      */
-    public record DietPlanView(DietPlan plan, DietPlanContent content) {
+    public record DietPlanView(DietPlan plan, DietPlanContent content, Map<String, Nutrient> nutrients) {}
 
-        static DietPlanView of(DietPlan plan) {
-            return new DietPlanView(plan, plan.toContent());
-        }
+    /** Plano com conteúdo e nomes dos nutrientes (na ordem do catálogo), dentro da transação. */
+    private DietPlanView view(DietPlan plan) {
+        Map<String, Nutrient> byCode = new LinkedHashMap<>();
+        nutrientCatalog.findAllByOrderByPositionAsc().forEach(n -> byCode.put(n.getCode(), n));
+        return new DietPlanView(plan, plan.toContent(), byCode);
     }
 
     @Transactional
@@ -56,7 +64,7 @@ public class DietPlanService {
         DietPlan plan = plans.save(new DietPlan(ctx.clinicId(), patientId, ctx.userId(), null,
                 nutrition.apply(content, false)));
         audit.recordSuccess(ctx, AuditAction.DIET_PLAN_CREATED, RESOURCE, plan.getId());
-        return DietPlanView.of(plan);
+        return view(plan);
     }
 
     /** Nova revisão: rascunho copiado de uma versão publicada, para ajustar no retorno do paciente. */
@@ -72,7 +80,7 @@ public class DietPlanService {
                 new DietPlan(ctx.clinicId(), patientId, ctx.userId(), source.getId(),
                         nutrition.apply(source.toContent(), true)));
         audit.recordSuccess(ctx, AuditAction.DIET_PLAN_REVISION_CREATED, RESOURCE, draft.getId());
-        return DietPlanView.of(draft);
+        return view(draft);
     }
 
     @Transactional
@@ -85,7 +93,7 @@ public class DietPlanService {
         // buscar no banco as refeições novas ainda não gravadas.
         plans.flush();
         audit.recordSuccess(ctx, AuditAction.DIET_PLAN_UPDATED, RESOURCE, plan.getId());
-        return DietPlanView.of(plan);
+        return view(plan);
     }
 
     @Transactional
@@ -116,14 +124,14 @@ public class DietPlanService {
         draft.publish(nextNumber, ctx.userId());
         plans.flush();
         audit.recordSuccess(ctx, AuditAction.DIET_PLAN_PUBLISHED, RESOURCE, draft.getId());
-        return DietPlanView.of(draft);
+        return view(draft);
     }
 
     @Transactional
     public DietPlanView get(ClinicContext ctx, UUID patientId, UUID planId) {
         DietPlan plan = find(ctx, patientId, planId);
         audit.recordSuccess(ctx, AuditAction.DIET_PLAN_READ, RESOURCE, plan.getId());
-        return DietPlanView.of(plan);
+        return view(plan);
     }
 
     @Transactional
@@ -133,7 +141,7 @@ public class DietPlanService {
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "no-current-diet-plan",
                         "Recurso não encontrado", "O paciente ainda não tem plano publicado."));
         audit.recordSuccess(ctx, AuditAction.DIET_PLAN_READ, RESOURCE, plan.getId());
-        return DietPlanView.of(plan);
+        return view(plan);
     }
 
     @Transactional

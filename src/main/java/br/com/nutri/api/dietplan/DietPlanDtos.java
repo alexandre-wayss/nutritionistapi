@@ -1,5 +1,6 @@
 package br.com.nutri.api.dietplan;
 
+import br.com.nutri.api.catalog.Nutrient;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
@@ -13,7 +14,9 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /** Contrato público dos planos alimentares. */
 public final class DietPlanDtos {
@@ -44,7 +47,7 @@ public final class DietPlanDtos {
                     accessMode = Schema.AccessMode.READ_ONLY) Boolean calculated,
             @Schema(description = "Somente leitura: cópia dos nutrientes calculados ao salvar. Em planos publicados "
                     + "nunca muda. Valores informativos, para revisão do nutricionista.",
-                    accessMode = Schema.AccessMode.READ_ONLY) ItemNutrition nutrition) {
+                    accessMode = Schema.AccessMode.READ_ONLY) NutritionCopy nutrition) {
 
         FoodPortion toPortion() {
             // Escala fixa de 2 casas (coluna numeric(8,2)); já validado com no máximo 2 casas, sem arredondamento.
@@ -54,10 +57,10 @@ public final class DietPlanDtos {
                     gramWeight == null ? null : gramWeight.setScale(2), null);
         }
 
-        static Portion from(FoodPortion p) {
+        static Portion from(FoodPortion p, Map<String, Nutrient> nutrients) {
             return new Portion(p.foodName(), p.quantity(), p.unit(), p.householdMeasure(), p.notes(),
                     p.catalogFoodId(), p.catalogPortionPosition(), p.gramWeight(), p.nutrition() != null,
-                    p.nutrition());
+                    NutritionCopy.from(p.nutrition(), nutrients));
         }
     }
 
@@ -79,7 +82,7 @@ public final class DietPlanDtos {
             @Schema(description = "Somente leitura: verdadeiro quando os nutrientes foram calculados",
                     accessMode = Schema.AccessMode.READ_ONLY) Boolean calculated,
             @Schema(description = "Somente leitura: cópia dos nutrientes calculados ao salvar",
-                    accessMode = Schema.AccessMode.READ_ONLY) ItemNutrition nutrition,
+                    accessMode = Schema.AccessMode.READ_ONLY) NutritionCopy nutrition,
             @Schema(description = "Substituições opcionais (alternativas equivalentes). Também podem ser ligadas ao "
                     + "catálogo e recebem os nutrientes, mas não entram nos totais.")
             @Size(max = 10) List<@Valid @NotNull Portion> substitutions) {
@@ -91,11 +94,12 @@ public final class DietPlanDtos {
                     catalogFoodId, catalogPortionPosition, gramWeight, null, null).toPortion(), subs);
         }
 
-        static Item from(DietPlanContent.Item item) {
+        static Item from(DietPlanContent.Item item, Map<String, Nutrient> nutrients) {
             FoodPortion p = item.portion();
             return new Item(p.foodName(), p.quantity(), p.unit(), p.householdMeasure(), p.notes(), p.catalogFoodId(),
-                    p.catalogPortionPosition(), p.gramWeight(), p.nutrition() != null, p.nutrition(),
-                    item.substitutions().stream().map(Portion::from).toList());
+                    p.catalogPortionPosition(), p.gramWeight(), p.nutrition() != null,
+                    NutritionCopy.from(p.nutrition(), nutrients),
+                    item.substitutions().stream().map(sub -> Portion.from(sub, nutrients)).toList());
         }
     }
 
@@ -105,15 +109,19 @@ public final class DietPlanDtos {
             @NotBlank @Size(max = 100) String name,
             @Schema(description = "Horário sugerido (HH:mm)", type = "string", example = "07:30") LocalTime time,
             @Size(max = 2000) String notes,
-            @NotNull @Size(max = 50) List<@Valid @NotNull Item> items) {
+            @NotNull @Size(max = 50) List<@Valid @NotNull Item> items,
+            @Schema(description = "Somente leitura: totais nutricionais da refeição (itens principais)",
+                    accessMode = Schema.AccessMode.READ_ONLY) Totals nutritionSummary) {
 
         DietPlanContent.Meal toContent() {
             return new DietPlanContent.Meal(name, time, blankToNull(notes),
                     items.stream().map(Item::toContent).toList());
         }
 
-        static Meal from(DietPlanContent.Meal meal) {
-            return new Meal(meal.name(), meal.time(), meal.notes(), meal.items().stream().map(Item::from).toList());
+        static Meal from(DietPlanContent.Meal meal, Map<String, Nutrient> nutrients) {
+            return new Meal(meal.name(), meal.time(), meal.notes(),
+                    meal.items().stream().map(item -> Item.from(item, nutrients)).toList(),
+                    Totals.from(NutritionSummary.ofMeal(meal.items()), nutrients));
         }
     }
 
@@ -163,6 +171,8 @@ public final class DietPlanDtos {
             @Schema(example = "Plano de reeducação alimentar") String title,
             @Schema(example = "Beber 2 litros de água por dia.") String guidance,
             List<Meal> meals,
+            @Schema(description = "Totais nutricionais do plano (itens principais; substituições não entram). "
+                    + "Valores informativos, para revisão do nutricionista.") Totals nutritionSummary,
             UUID basedOnPlanId,
             @Schema(description = "Autor do rascunho") UUID createdBy,
             Instant createdAt,
@@ -173,10 +183,58 @@ public final class DietPlanDtos {
 
         static Response from(DietPlanService.DietPlanView view) {
             DietPlan p = view.plan();
-            List<Meal> meals = view.content().meals().stream().map(Meal::from).toList();
+            List<Meal> meals = view.content().meals().stream().map(meal -> Meal.from(meal, view.nutrients())).toList();
+            Totals totals = Totals.from(NutritionSummary.ofPlan(view.content().meals()), view.nutrients());
             return new Response(p.getId(), p.getPatientId(), p.getStatus(), p.getVersionNumber(), p.isCurrent(),
-                    p.getTitle(), p.getGuidance(), meals, p.getBasedOnPlanId(), p.getCreatedBy(), p.getCreatedAt(),
+                    p.getTitle(), p.getGuidance(), meals, totals, p.getBasedOnPlanId(), p.getCreatedBy(), p.getCreatedAt(),
                     p.getUpdatedAt(), p.getPublishedBy(), p.getPublishedAt(), p.getVersion());
+        }
+    }
+
+    @Schema(name = "NutrientValue", description = "Quantidade de um nutriente, na unidade indicada")
+    public record NutrientValue(
+            @Schema(example = "ENERGY_KCAL") String code,
+            @Schema(example = "Energia") String name,
+            @Schema(example = "kcal") String unit,
+            @Schema(example = "195.00") BigDecimal amount) {
+
+        /** Ordem fixa do catálogo de nutrientes; códigos desconhecidos ficam de fora. */
+        static List<NutrientValue> listOf(List<ItemNutrition.Amount> amounts, Map<String, Nutrient> nutrients) {
+            Map<String, BigDecimal> byCode = amounts.stream()
+                    .collect(Collectors.toMap(ItemNutrition.Amount::code, ItemNutrition.Amount::amount, (a, b) -> a));
+            return nutrients.values().stream().filter(n -> byCode.containsKey(n.getCode()))
+                    .map(n -> new NutrientValue(n.getCode(), n.getName(), n.getUnit(), byCode.get(n.getCode())))
+                    .toList();
+        }
+    }
+
+    @Schema(name = "NutritionCopy", description = "Cópia dos nutrientes de um item, gravada ao salvar o rascunho. "
+            + "Em planos publicados nunca muda, mesmo que o catálogo seja atualizado.")
+    public record NutritionCopy(
+            @Schema(description = "Fonte do alimento", example = "USDA_SR_LEGACY") String sourceCode,
+            @Schema(description = "Versão da fonte", example = "2018-04") String sourceVersion,
+            @Schema(description = "Gramas usadas no cálculo", example = "150.00") BigDecimal grams,
+            List<NutrientValue> nutrients) {
+
+        static NutritionCopy from(ItemNutrition nutrition, Map<String, Nutrient> nutrients) {
+            return nutrition == null ? null : new NutritionCopy(nutrition.sourceCode(), nutrition.sourceVersion(),
+                    nutrition.grams(), NutrientValue.listOf(nutrition.nutrients(), nutrients));
+        }
+    }
+
+    @Schema(name = "NutritionTotals", description = "Totais nutricionais somados dos itens principais. O total de "
+            + "um nutriente soma só os itens que têm dado dele. Valores informativos, para revisão do nutricionista.")
+    public record Totals(
+            List<NutrientValue> nutrients,
+            @Schema(description = "Verdadeiro quando todos os itens foram calculados. Falso = total parcial.")
+            boolean complete,
+            @Schema(description = "Itens fora da soma: posição na refeição (\"1\") ou, no plano, "
+                    + "\"refeição.item\" (\"0.1\"), contando a partir de 0", example = "[\"0.1\"]")
+            List<String> itemsWithoutNutrition) {
+
+        static Totals from(NutritionSummary summary, Map<String, Nutrient> nutrients) {
+            return new Totals(NutrientValue.listOf(summary.nutrients(), nutrients), summary.complete(),
+                    summary.itemsWithoutNutrition());
         }
     }
 

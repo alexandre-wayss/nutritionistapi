@@ -2202,13 +2202,6 @@ components:
           format: uuid
         text:
           type: string
-    Amount:
-      type: object
-      properties:
-        amount:
-          type: number
-        code:
-          type: string
     AuditEventResponse:
       type: object
       description: Evento da trilha de auditoria (sem conteúdo clínico)
@@ -2330,7 +2323,7 @@ components:
           maxLength: 1000
           minLength: 0
         nutrition:
-          $ref: "#/components/schemas/ItemNutrition"
+          $ref: "#/components/schemas/NutritionCopy"
           description: "Somente leitura: cópia dos nutrientes calculados ao salvar"
           readOnly: true
         quantity:
@@ -2382,6 +2375,10 @@ components:
           type: string
           maxLength: 2000
           minLength: 0
+        nutritionSummary:
+          $ref: "#/components/schemas/NutritionTotals"
+          description: "Somente leitura: totais nutricionais da refeição (itens principais)"
+          readOnly: true
         time:
           type: string
           description: Horário sugerido (HH:mm)
@@ -2434,7 +2431,7 @@ components:
           maxLength: 1000
           minLength: 0
         nutrition:
-          $ref: "#/components/schemas/ItemNutrition"
+          $ref: "#/components/schemas/NutritionCopy"
           description: "Somente leitura: cópia dos nutrientes calculados ao salvar.\
             \ Em planos publicados nunca muda. Valores informativos, para revisão\
             \ do nutricionista."
@@ -2497,6 +2494,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/DietPlanMeal"
+        nutritionSummary:
+          $ref: "#/components/schemas/NutritionTotals"
+          description: "Totais nutricionais do plano (itens principais; substituiç\
+            ões não entram). Valores informativos, para revisão do nutricionista."
         patientId:
           type: string
           format: uuid
@@ -2820,19 +2821,6 @@ components:
           type: string
           description: Versão da fonte
           example: 2018-04
-    ItemNutrition:
-      type: object
-      properties:
-        grams:
-          type: number
-        nutrients:
-          type: array
-          items:
-            $ref: "#/components/schemas/Amount"
-        sourceCode:
-          type: string
-        sourceVersion:
-          type: string
     MeResponse:
       type: object
       description: Usuário autenticado
@@ -3056,6 +3044,65 @@ components:
             - CLINIC_ADMIN
             - RECEPTIONIST
           uniqueItems: true
+    NutrientValue:
+      type: object
+      description: "Quantidade de um nutriente, na unidade indicada"
+      properties:
+        amount:
+          type: number
+          example: 195.0
+        code:
+          type: string
+          example: ENERGY_KCAL
+        name:
+          type: string
+          example: Energia
+        unit:
+          type: string
+          example: kcal
+    NutritionCopy:
+      type: object
+      description: "Cópia dos nutrientes de um item, gravada ao salvar o rascunho.\
+        \ Em planos publicados nunca muda, mesmo que o catálogo seja atualizado."
+      properties:
+        grams:
+          type: number
+          description: Gramas usadas no cálculo
+          example: 150.0
+        nutrients:
+          type: array
+          items:
+            $ref: "#/components/schemas/NutrientValue"
+        sourceCode:
+          type: string
+          description: Fonte do alimento
+          example: USDA_SR_LEGACY
+        sourceVersion:
+          type: string
+          description: Versão da fonte
+          example: 2018-04
+    NutritionTotals:
+      type: object
+      description: "Totais nutricionais somados dos itens principais. O total de um\
+        \ nutriente soma só os itens que têm dado dele. Valores informativos, para\
+        \ revisão do nutricionista."
+      properties:
+        complete:
+          type: boolean
+          description: Verdadeiro quando todos os itens foram calculados. Falso =
+            total parcial.
+        itemsWithoutNutrition:
+          type: array
+          description: "Itens fora da soma: posição na refeição (\"1\") ou, no plano,\
+            \ \"refeição.item\" (\"0.1\"), contando a partir de 0"
+          example:
+          - "0.1"
+          items:
+            type: string
+        nutrients:
+          type: array
+          items:
+            $ref: "#/components/schemas/NutrientValue"
     PageResponseAuditEventResponse:
       type: object
       description: Página de resultados

@@ -14,7 +14,7 @@
   <img alt="Spring Boot 4.2" src="https://img.shields.io/badge/Spring%20Boot-4.2-6DB33F">
   <img alt="PostgreSQL 18" src="https://img.shields.io/badge/PostgreSQL-18-336791">
   <img alt="OIDC" src="https://img.shields.io/badge/Auth-OIDC%20%2F%20JWT-blue">
-  <img alt="Testes" src="https://img.shields.io/badge/testes-61%20passando-brightgreen">
+  <img alt="Testes" src="https://img.shields.io/badge/testes-86%20passando-brightgreen">
 </p>
 
 > Projeto de portfólio. Todos os dados do repositório (usuários, pacientes, senhas) são **fictícios**.
@@ -32,7 +32,8 @@ O que a API faz hoje:
 * **Prontuário**: atendimentos em rascunho, finalização imutável e correções por adendo datado.
 * **Medidas e evolução**: peso, altura e circunferências, com histórico de correções e séries prontas para gráfico.
 * **Planos alimentares**: refeições, porções e substituições; cada publicação vira uma versão imutável.
-* **Catálogo de alimentos**: 15 nutrientes por 100 g e medidas caseiras, importados da base pública da USDA.
+* **Catálogo de alimentos**: 15 nutrientes por 100 g e medidas caseiras, importados da base pública da USDA, com totais
+  nutricionais por refeição e por plano (parciais quando falta conversão para gramas).
 * **Auditoria**: quem fez o quê, em qual recurso e com qual resultado, sem expor conteúdo clínico.
 
 ## Destaques técnicos
@@ -45,7 +46,7 @@ O que a API faz hoje:
 | **Concorrência** | Controle otimista com `version` (409 em edições conflitantes) e trava pessimista na publicação de planos. Publicações simultâneas recebem versões 1, 2, 3... sem duplicar a vigente (testado com threads concorrentes). |
 | **Privilégio mínimo** | A aplicação conecta com um usuário que só lê e grava dados; só o Flyway altera o esquema. A auditoria é somente inclusão: o usuário da aplicação não tem `UPDATE`/`DELETE` nela. |
 | **Contrato da API** | OpenAPI gerado do código e versionado no repositório; um teste falha se o contrato mudar sem atualizar o arquivo. Erros padronizados em `problem+json` (RFC 9457) com código estável e `requestId`. |
-| **Testes reais** | 61 testes com PostgreSQL de verdade via Testcontainers, incluindo token ausente, expirado, com emissor ou audiência errados, papel sem permissão e acesso entre consultórios. |
+| **Testes reais** | 86 testes com PostgreSQL de verdade via Testcontainers, incluindo token ausente, expirado, com emissor ou audiência errados, papel sem permissão e acesso entre consultórios. |
 | **Integração externa** | Importador idempotente da USDA FoodData Central, com retentativa em limite de uso (429) e chave fora do código. Os dados são copiados para o banco, então um plano publicado nunca muda porque a fonte mudou. |
 | **Privacidade** | Logs sem corpo de requisição nem dados clínicos; tamanho de corpo e de página limitados; campos desconhecidos no JSON são recusados. |
 
@@ -93,7 +94,7 @@ As rotas de dados ficam sob `/api/v1/clinics/{clinicId}`.
 | `/patients` | Cadastrar, buscar, consultar, editar, arquivar, reativar |
 | `/patients/{id}/encounters` | Abrir, editar rascunho, finalizar, adicionar adendo |
 | `/patients/{id}/encounters/{id}/measurements` | Registrar medidas; corrigir; ver histórico e séries de evolução |
-| `/patients/{id}/diet-plans` | Rascunho, edição, publicação, revisão, plano vigente e histórico |
+| `/patients/{id}/diet-plans` | Rascunho, edição, publicação, revisão, plano vigente e histórico, com nutrientes dos itens ligados ao catálogo |
 | `/foods` | Buscar alimentos e ver nutrientes e medidas caseiras |
 | `/memberships` | Ativar e desativar vínculos da equipe |
 | `/audit-events` | Consultar a trilha de auditoria (administrador) |
@@ -254,7 +255,7 @@ Migrações em [src/main/resources/db/migration](src/main/resources/db/migration
 | Base: build, Docker Compose, migrações, OpenAPI, testes | Concluída |
 | Autenticação OIDC e isolamento entre consultórios | Concluída |
 | Pacientes, prontuário, medidas, planos versionados, auditoria | Concluída |
-| Catálogo de alimentos (USDA) | Primeira parte concluída; falta ligar aos planos e calcular totais |
+| Catálogo de alimentos (USDA) e totais nutricionais no plano | Concluídos; faltam alimentos próprios do consultório e receitas |
 | Agenda, PDF do plano, anexos | Planejada |
 | Equipe com convites e portal do paciente | Planejada |
 

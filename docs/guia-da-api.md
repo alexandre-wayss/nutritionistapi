@@ -164,7 +164,7 @@ curl -s "$PAC/diet-plans?status=PUBLISHED" -H "$AUTH"
   * tudo (desmarcar a vigente anterior, numerar, publicar, auditar) ocorre numa só transação:
     se algo falhar no meio, nada fica publicado pela metade.
 
-### 5. Catálogo de alimentos (RF-09, parte 1)
+### 5. Catálogo de alimentos (RF-09)
 
 O catálogo é um dado de referência importado da USDA (FoodData Central, conjunto **SR Legacy**, licença CC0).
 Só nutricionistas (`FOOD_CATALOG_READ`) consultam. Cada alimento informa a **fonte e a versão** de onde veio.
@@ -183,8 +183,44 @@ curl -s $API/foods/<foodId> -H "$AUTH"
   colesterol, sódio, cálcio, ferro, magnésio, potássio, zinco e vitamina C.
 * Arredondamento na importação: `HALF_UP`, 4 casas para nutrientes, 3 para a quantidade de uma medida caseira
   e 2 para o peso em gramas.
-* O catálogo **ainda não está ligado aos planos**. Alimentos próprios do consultório e o cálculo de totais por
-  porção são as próximas tarefas do RF-09.
+* O catálogo está **ligado aos planos** (veja "Nutrientes no plano" abaixo). Alimentos próprios do consultório e
+  receitas são as próximas tarefas do RF-09.
+
+#### Nutrientes no plano (RF-09, parte 2)
+
+Itens e substituições do plano aceitam três campos opcionais. Sem `catalogFoodId` o item continua sendo texto livre
+e **não entra nos totais**.
+
+| Campo | Para quê |
+| --- | --- |
+| `catalogFoodId` | Alimento do catálogo (veja `GET /foods`). |
+| `catalogPortionPosition` | Medida caseira do catálogo (posição em `portions` do alimento), ex.: "1 cup = 158 g". A quantidade é convertida em gramas. |
+| `gramWeight` | Peso total do item, em gramas, informado pelo profissional, para medidas que o catálogo não conhece (0,01 a 100.000). |
+
+```bash
+# 150 g de um alimento do catálogo
+curl -s -X POST $PAC/diet-plans -H "$AUTH" -H 'Content-Type: application/json' -d '{
+  "title": "Plano com nutrientes",
+  "meals": [{"name": "Almoço", "items": [
+    {"foodName": "Arroz", "quantity": 150, "unit": "GRAM", "catalogFoodId": "<foodId>"},
+    {"foodName": "Feijão", "quantity": 2, "unit": "TABLESPOON", "catalogFoodId": "<foodId>", "gramWeight": 30}]}]}'
+```
+
+* **Gramas do item**, nesta ordem: unidade `GRAM` usa a quantidade; senão `catalogPortionPosition`
+  (quantidade ÷ quantidade da medida × peso da medida); senão `gramWeight`; senão **não há conversão** e o item
+  fica sem cálculo. `catalogPortionPosition` e `gramWeight` juntos, `GRAM` com qualquer um dos dois, ou medida sem
+  alimento, são recusados (400 `invalid-catalog-reference`).
+* **Cálculo:** quantidade por 100 g × gramas ÷ 100, `HALF_UP`, 2 casas por item. Só entram os nutrientes que o
+  alimento tem (ausente ≠ zero).
+* **Resposta:** cada item traz `calculated` e `nutrition` (fonte, versão, gramas e nutrientes com nome e unidade).
+  Cada refeição e o plano trazem `nutritionSummary`: `nutrients` (totais na ordem do catálogo), `complete` e
+  `itemsWithoutNutrition`. `complete = false` significa **total parcial**: há itens de texto livre ou sem conversão,
+  listados em `itemsWithoutNutrition` (posição `"1"` na refeição e `"0.1"` no plano). O total de um nutriente soma
+  só os itens que têm dado dele. **Substituições são calculadas, mas não entram nos totais.**
+* **A cópia é gravada ao salvar o rascunho** (criar ou editar) e **congelada na publicação**: atualizar o catálogo
+  nunca muda um plano publicado. Uma revisão recalcula pelo catálogo atual; se uma medida deixou de existir, o item
+  apenas fica sem cálculo (a revisão não falha).
+* Os valores são **informativos**, para revisão do nutricionista.
 
 #### Como carregar o catálogo
 

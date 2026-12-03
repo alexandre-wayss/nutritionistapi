@@ -18,47 +18,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
 
 /** RF-09 (parte 2): itens do plano ligados ao catálogo, com nutrientes calculados. Dados fictícios. */
-class DietPlanNutritionIntegrationTest extends IntegrationTest {
-
-    UUID clinic;
-    TestUser nutri;
-    UUID patientId;
-    UUID foodId;
-
-    @BeforeEach
-    void setUp() throws Exception {
-        clinic = data.clinic("Consultório Nutrição");
-        nutri = data.nutritionist(clinic);
-        ResultActions patient = mockMvc.perform(post("/api/v1/clinics/{c}/patients", clinic)
-                .header("Authorization", nutri.bearer()).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"fullName\": \"Paciente Nutrição\"}"));
-        patientId = readId(patient);
-        foodId = data.food("Arroz de teste", List.of(
-                new ImportedFood.Nutrient("ENERGY_KCAL", new BigDecimal("130"), "A"),
-                new ImportedFood.Nutrient("PROTEIN", new BigDecimal("2.5"), "A")),
-                List.of(new ImportedFood.Portion(1, BigDecimal.ONE, "cup", new BigDecimal("158"))));
-    }
-
-    String plans() {
-        return "/api/v1/clinics/" + clinic + "/patients/" + patientId + "/diet-plans";
-    }
-
-    /** Plano de uma refeição com um item; {@code itemFields} são campos extras do item, em JSON. */
-    String plan(String unit, String quantity, String itemFields) {
-        return """
-                {"title": "Plano", "meals": [{"name": "Almoço", "items": [
-                  {"foodName": "Arroz", "quantity": %s, "unit": "%s"%s}]}]}
-                """.formatted(quantity, unit, itemFields.isEmpty() ? "" : ", " + itemFields);
-    }
-
-    ResultActions create(String body) throws Exception {
-        return mockMvc.perform(post(plans()).header("Authorization", nutri.bearer())
-                .contentType(MediaType.APPLICATION_JSON).content(body));
-    }
-
-    String food() {
-        return "\"catalogFoodId\": \"" + foodId + "\"";
-    }
+class DietPlanNutritionIntegrationTest extends AbstractPlanNutritionTest {
 
     @Test
     void itemInGramsGetsNutritionCopy() throws Exception {
