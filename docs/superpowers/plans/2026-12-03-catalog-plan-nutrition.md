@@ -45,7 +45,7 @@
 
 ---
 
-### Tarefa 1: Colunas, campos novos e persistência
+### Task 1: Colunas, campos novos e persistência
 
 **Arquivos:**
 - Criar: `src/main/resources/db/migration/V8__diet_plan_nutrition.sql`, `dietplan/ItemNutrition.java`
@@ -65,7 +65,7 @@
 
 ---
 
-### Tarefa 2: Cálculo puro (gramas e nutrientes)
+### Task 2: Cálculo puro (gramas e nutrientes)
 
 **Arquivos:**
 - Criar: `dietplan/NutritionMath.java`
@@ -85,7 +85,7 @@
 
 ---
 
-### Tarefa 3: Calculador, API de entrada e saída por item
+### Task 3: Calculador, API de entrada e saída por item
 
 **Arquivos:**
 - Criar: `dietplan/PlanNutritionCalculator.java`
@@ -114,7 +114,7 @@
 
 ---
 
-### Tarefa 4: Totais, congelamento na publicação e documentação
+### Task 4: Totais, congelamento na publicação e documentação
 
 **Arquivos:**
 - Criar: `dietplan/NutritionSummary.java`
