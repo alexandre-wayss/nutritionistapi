@@ -19,12 +19,11 @@ import org.springframework.web.client.RestClient;
 class UsdaImportConfig {
 
     @Bean
-    UsdaCatalogImporter usdaCatalogImporter(RestClient.Builder builder, UsdaImportProperties properties,
-            FoodCatalogWriter writer) {
+    UsdaCatalogImporter usdaCatalogImporter(UsdaImportProperties properties, FoodCatalogWriter writer) {
         if (!StringUtils.hasText(properties.apiKey())) {
             throw new IllegalStateException("Defina a variável de ambiente USDA_API_KEY para importar o catálogo.");
         }
-        return new UsdaCatalogImporter(new UsdaApiClient(builder, properties, 60_000), writer, properties);
+        return new UsdaCatalogImporter(new UsdaApiClient(RestClient.builder(), properties, 60_000), writer, properties);
     }
 
     @Bean
