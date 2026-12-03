@@ -32,6 +32,10 @@ tags:
 - description: "Rascunhos, publicação versionada, plano vigente e histórico (RF-05,\
     \ RF-06). Leitura: RECORD_READ; rascunhos: RECORD_WRITE; publicação: DIET_PLAN_PUBLISH."
   name: Planos alimentares
+- description: "Consulta ao catálogo de alimentos (RF-09). Permissão: FOOD_CATALOG_READ\
+    \ (NUTRITIONIST). O catálogo é um dado de referência importado de fontes externas;\
+    \ cada alimento informa fonte e versão. Os valores servem à revisão do nutricionista."
+  name: Catálogo de alimentos
 - description: Trilha de auditoria do consultório (RF-07)
   name: Auditoria
 - description: Quem está autenticado e a quais consultórios tem acesso
@@ -158,6 +162,142 @@ paths:
       summary: Consultar a trilha de auditoria
       tags:
       - Auditoria
+  /api/v1/clinics/{clinicId}/foods:
+    get:
+      description: "Ordenação estável: nome (sem acentos, A→Z), depois id. A busca\
+        \ ignora maiúsculas e acentos."
+      operationId: searchFoods
+      parameters:
+      - in: path
+        name: clinicId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - description: Parte do nome do alimento
+        example: rice
+        in: query
+        name: q
+        required: false
+        schema:
+          type: string
+          maxLength: 100
+          minLength: 0
+      - description: Restringe a uma fonte
+        example: USDA_SR_LEGACY
+        in: query
+        name: source
+        required: false
+        schema:
+          type: string
+          maxLength: 40
+          minLength: 0
+      - in: query
+        name: page
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+          minimum: 0
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 20
+          maximum: 100
+          minimum: 1
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageResponseFoodSummary"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Requisição inválida (validation-error, malformed-request,\
+            \ invalid-parameter)"
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Credencial ausente, inválida ou expirada (unauthorized)"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Vínculo inativo ou papel sem permissão (membership-inactive,\
+            \ insufficient-permission)"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Recurso inexistente ou de outro consultório (not-found)
+      summary: Pesquisar alimentos
+      tags:
+      - Catálogo de alimentos
+  /api/v1/clinics/{clinicId}/foods/{foodId}:
+    get:
+      description: Traz nutrientes por 100 g e medidas caseiras com o peso em gramas.
+      operationId: getFood
+      parameters:
+      - in: path
+        name: clinicId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: foodId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodDetail"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Requisição inválida (validation-error, malformed-request,\
+            \ invalid-parameter)"
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Credencial ausente, inválida ou expirada (unauthorized)"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Vínculo inativo ou papel sem permissão (membership-inactive,\
+            \ insufficient-permission)"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Recurso inexistente ou de outro consultório (not-found)
+      summary: Consultar alimento
+      tags:
+      - Catálogo de alimentos
   /api/v1/clinics/{clinicId}/memberships:
     get:
       description: "Permissão: MEMBERSHIP_MANAGE (papel CLINIC_ADMIN). Ordenação:\
@@ -2525,6 +2665,97 @@ components:
       required:
       - content
       - version
+    FoodDetail:
+      type: object
+      description: "Alimento com nutrientes e medidas caseiras. Nutriente sem dado\
+        \ na fonte não aparece na lista (ausente é diferente de zero). Valores informativos,\
+        \ para revisão do nutricionista."
+      properties:
+        category:
+          type: string
+        description:
+          type: string
+        externalId:
+          type: string
+          description: Identificador do alimento na fonte
+          example: "168878"
+        id:
+          type: string
+          format: uuid
+        nutrients:
+          type: array
+          items:
+            $ref: "#/components/schemas/FoodNutrientAmount"
+        portions:
+          type: array
+          items:
+            $ref: "#/components/schemas/FoodPortionMeasure"
+        sourceCode:
+          type: string
+          example: USDA_SR_LEGACY
+        sourceVersion:
+          type: string
+          example: 2018-04
+    FoodNutrientAmount:
+      type: object
+      description: Valor de um nutriente por 100 g de parte comestível
+      properties:
+        amountPer100g:
+          type: number
+          description: Quantidade por 100 g
+          example: 130.0
+        code:
+          type: string
+          example: ENERGY_KCAL
+        derivationCode:
+          type: string
+          description: "Como a fonte obteve o valor (A analítico, NC calculado, Z\
+            \ assumido zero...)"
+          example: A
+        name:
+          type: string
+          example: Energia
+        unit:
+          type: string
+          example: kcal
+    FoodPortionMeasure:
+      type: object
+      description: Medida caseira e o peso equivalente
+      properties:
+        amount:
+          type: number
+          example: 1.0
+        description:
+          type: string
+          example: cup
+        gramWeight:
+          type: number
+          description: "Peso da medida, em gramas"
+          example: 158.0
+    FoodSummary:
+      type: object
+      description: Alimento na lista de busca
+      properties:
+        category:
+          type: string
+          description: Grupo de alimentos na fonte
+          example: Cereal Grains and Pasta
+        description:
+          type: string
+          description: Nome na fonte (a USDA publica em inglês)
+          example: "Rice, white, long-grain, regular, raw, enriched"
+        id:
+          type: string
+          format: uuid
+          description: Identificador do alimento no catálogo
+        sourceCode:
+          type: string
+          description: Código da fonte
+          example: USDA_SR_LEGACY
+        sourceVersion:
+          type: string
+          description: Versão da fonte
+          example: 2018-04
     MeResponse:
       type: object
       description: Usuário autenticado
@@ -2815,6 +3046,35 @@ components:
           description: Itens desta página
           items:
             $ref: "#/components/schemas/EncounterSummary"
+        page:
+          type: integer
+          format: int32
+          description: "Número da página, começando em 0"
+          example: 0
+        size:
+          type: integer
+          format: int32
+          description: Tamanho da página
+          example: 20
+        totalItems:
+          type: integer
+          format: int64
+          description: Total de itens em todas as páginas
+          example: 42
+        totalPages:
+          type: integer
+          format: int32
+          description: Total de páginas
+          example: 3
+    PageResponseFoodSummary:
+      type: object
+      description: Página de resultados
+      properties:
+        items:
+          type: array
+          description: Itens desta página
+          items:
+            $ref: "#/components/schemas/FoodSummary"
         page:
           type: integer
           format: int32

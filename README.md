@@ -136,6 +136,7 @@ Em outros ambientes, informe por variáveis de ambiente:
 | `APP_AUTH_AUDIENCE` | `nutritionist-api` | Audiência exigida no token (`aud`) |
 | `APP_CORS_ALLOWED_ORIGINS` | `https://app.exemplo.com.br` | Origens de navegador autorizadas |
 | `APP_REQUEST_MAX_BODY_BYTES` | `1048576` | Tamanho máximo do corpo da requisição |
+| `USDA_API_KEY` | *(segredo)* | Chave da USDA, só para importar o catálogo (veja "Catálogo de alimentos") |
 
 ## Autenticação e permissões
 
@@ -298,6 +299,49 @@ curl -s "$PAC/diet-plans?status=PUBLISHED" -H "$AUTH"
   * tudo (desmarcar a vigente anterior, numerar, publicar, auditar) ocorre numa só transação:
     se algo falhar no meio, nada fica publicado pela metade.
 
+### 5. Catálogo de alimentos (RF-09, parte 1)
+
+O catálogo é um dado de referência importado da USDA (FoodData Central, conjunto **SR Legacy**, licença CC0).
+Só nutricionistas (`FOOD_CATALOG_READ`) consultam. Cada alimento informa a **fonte e a versão** de onde veio.
+Os valores são **por 100 g de parte comestível** e servem à revisão do nutricionista.
+
+```bash
+# Pesquisar (ignora maiúsculas e acentos; os nomes da USDA estão em inglês)
+curl -s "$API/foods?q=rice&size=5" -H "$AUTH"
+
+# Detalhe: nutrientes por 100 g e medidas caseiras com o peso em gramas
+curl -s $API/foods/<foodId> -H "$AUTH"
+```
+
+* Nutriente sem dado na fonte **não aparece** na lista (ausente ≠ zero). Zero informado pela fonte aparece como `0`.
+* Nutrientes acompanhados: energia (kcal), proteína, lipídeos, gordura saturada, carboidrato, açúcares, fibra,
+  colesterol, sódio, cálcio, ferro, magnésio, potássio, zinco e vitamina C.
+* Arredondamento na importação: `HALF_UP`, 4 casas para nutrientes, 3 para a quantidade de uma medida caseira
+  e 2 para o peso em gramas.
+* O catálogo **ainda não está ligado aos planos**. Alimentos próprios do consultório e o cálculo de totais por
+  porção são as próximas tarefas do RF-09.
+
+#### Como carregar o catálogo
+
+O catálogo começa vazio. A importação copia os dados da API da USDA para o **seu** banco; depois disso a API não
+depende da USDA para responder. Ela é repetível: rodar de novo atualiza os alimentos sem duplicar.
+
+1. Crie uma chave gratuita em <https://fdc.nal.usda.gov/api-key-signup> (ela chega por e-mail).
+2. Com o banco no ar (veja "Como rodar localmente"), rode **uma vez** (a chave fica só na variável de ambiente):
+
+```bash
+# Teste rápido com 40 alimentos (poucas requisições)
+USDA_API_KEY=<sua-chave> ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev \
+  -Dspring-boot.run.arguments="--app.catalog.usda.enabled=true --app.catalog.usda.limit=40"
+
+# Carga completa do SR Legacy (cerca de 7,8 mil alimentos; em torno de 430 requisições)
+USDA_API_KEY=<sua-chave> ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev \
+  -Dspring-boot.run.arguments="--app.catalog.usda.enabled=true"
+```
+
+A aplicação encerra sozinha ao terminar (código 0 = sucesso). Se a USDA responder 429 (limite de uso), o
+importador espera 1 minuto e tenta de novo, até 5 vezes. A chave nunca vai em URL, log ou arquivo versionado.
+
 ### Edições simultâneas (controle de concorrência)
 
 Recursos editáveis trazem um campo `version`. Ao editar, envie a `version` que você leu por último.
@@ -340,6 +384,7 @@ Monólito organizado por domínio em `src/main/java/br/com/nutri/api`:
 | `encounter` | Atendimentos do prontuário e adendos |
 | `measurement` | Medidas, correções e séries de evolução |
 | `dietplan` | Planos alimentares, publicação e versões |
+| `catalog` | Catálogo de alimentos e importador da USDA |
 | `shared` | Peças comuns: erros (`problem+json`), filtros HTTP (ID de requisição, limite de corpo), paginação |
 
 ## O que já está entregue
@@ -353,7 +398,8 @@ Monólito organizado por domínio em `src/main/java/br/com/nutri/api`:
 | RF-04: medidas e evolução | Entregue | `MeasurementIntegrationTest` |
 | RF-05 / RF-06: planos versionados | Entregue | `DietPlanIntegrationTest`, `DietPlanPublicationConcurrencyTest` |
 | RF-07: auditoria | Entregue para os recursos acima | Verificada em cada teste de módulo |
-| RF-08 a RF-12 (agenda, catálogo, PDF, anexos, equipe, portal...) | Não iniciado (etapas 2 e 3) | — |
+| RF-09 (parte 1): catálogo de alimentos da USDA, consulta e importador | Entregue (falta ligar ao plano, alimentos próprios e totais) | `FoodCatalogIntegrationTest`, `UsdaCatalogImporterIntegrationTest`, `UsdaFoodParserTest` |
+| RF-08, RF-10 a RF-12 (agenda, PDF, anexos, equipe, portal...) | Não iniciado (etapas 2 e 3) | — |
 
 ### Pendências antes de uso com dados reais
 
@@ -384,3 +430,8 @@ Monólito organizado por domínio em `src/main/java/br/com/nutri/api`:
 * **Plano vigente**: um por paciente (premissa atual). Publicação com data futura e planos simultâneos por objetivo
   ficam para decisão com o nutricionista.
 * **Logs sem dados clínicos**: corpos de requisição nunca são registrados; cada linha de log traz o `requestId`.
+* **Catálogo de alimentos (RF-09)**: modelo híbrido. Base inicial do USDA SR Legacy (CC0), copiada para o banco por um
+  importador sob demanda; a API nunca consulta a USDA em tempo real, para o catálogo não mudar sob planos já
+  publicados. Fonte e versão ficam em cada alimento; outras fontes (TACO, por exemplo) entram como novas linhas
+  em `food_source`. Os nomes continuam em inglês, como na fonte. Alimentos próprios do consultório vêm numa
+  migração futura.

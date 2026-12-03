@@ -6,6 +6,7 @@ public enum Permission {
     RECORD_READ,
     RECORD_WRITE,
     DIET_PLAN_PUBLISH,
+    FOOD_CATALOG_READ,
     MEMBERSHIP_MANAGE,
     AUDIT_READ
 }

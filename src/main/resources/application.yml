@@ -63,6 +63,11 @@ springdoc:
   writer-with-order-by-keys: true   # ordem estável para comparar a especificação salva no repositório
 
 app:
+  catalog:
+    usda:
+      # Importação do catálogo (RF-09). Desligada por padrão; veja o README. A chave NUNCA vai neste arquivo.
+      enabled: false
+      api-key: ${USDA_API_KEY:}
   request:
     max-body-bytes: 1048576   # 1 MiB
   cors:

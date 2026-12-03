@@ -104,4 +104,8 @@ Dados relativos à saúde são dados pessoais sensíveis segundo a LGPD. A base 
 - Quais documentos precisam ser gerados e qual é o processo de correção e assinatura adotado pela clínica?
 - Quem pode exportar dados, qual é a política de retenção e onde o serviço, os backups e os anexos serão hospedados?
 
+## Decisões já tomadas
+
+- **Catálogo de alimentos (RF-09):** modelo híbrido. A base inicial vem do USDA FoodData Central (CC0, domínio público; citar a fonte), em CSV oficial versionado. O consultório poderá cadastrar alimentos próprios. Cada registro grava `fonte` e `versão`, e o modelo fica aberto para outras fontes. A TACO (NEPA/Unicamp) fica como fonte futura, pois só encontrei a 2ª edição (2006) em PDF. A TBCA-USP fica fora enquanto não houver licença para uso em produto. Registrado em 03/12/2026, alterado de TACO para USDA no mesmo dia.
+
 As decisões clínicas e legais podem ser registradas à medida que forem confirmadas. A etapa 0 e os fluxos iniciais com dados sintéticos podem começar com as premissas deste documento.
