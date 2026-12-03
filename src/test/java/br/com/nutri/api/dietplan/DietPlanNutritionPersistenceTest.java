@@ -31,8 +31,10 @@ class DietPlanNutritionPersistenceTest extends IntegrationTest {
         TestUser nutri = data.nutritionist(clinic);
         ClinicContext ctx = new ClinicContext(clinic, nutri.userId(), nutri.membershipId(), Set.of(Role.NUTRITIONIST));
         UUID patientId = patients.create(ctx, new Patient.PatientData("Paciente Teste", null, null, null)).getId();
-        UUID foodId = data.food("Arroz de teste",
-                List.of(new ImportedFood.Nutrient("ENERGY_KCAL", new BigDecimal("130"), "A")), List.of());
+        // O servidor recalcula a cópia ao salvar: 114 g × 130 kcal/100 g = 148,20 e 114 g × 2,72 g/100 g = 3,10.
+        UUID foodId = data.food("Arroz de teste", List.of(
+                new ImportedFood.Nutrient("ENERGY_KCAL", new BigDecimal("130"), "A"),
+                new ImportedFood.Nutrient("PROTEIN", new BigDecimal("2.72"), "A")), List.of());
 
         ItemNutrition nutrition = new ItemNutrition("USDA_SR_LEGACY", "2018-04", new BigDecimal("114.00"),
                 List.of(new ItemNutrition.Amount("ENERGY_KCAL", new BigDecimal("148.20")),
