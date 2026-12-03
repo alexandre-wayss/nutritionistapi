@@ -19,6 +19,10 @@ security:
 tags:
 - description: Usuários vinculados ao consultório
   name: Vínculos
+- description: "Medidas por atendimento, correções com histórico e séries para grá\
+    fico (RF-04). Unidades: WEIGHT em kg; HEIGHT e circunferências em cm; BODY_FAT_PERCENTAGE\
+    \ em %. Valores com até 2 casas decimais, sem arredondamento pelo servidor."
+  name: Medidas e evolução
 - description: "Prontuário: atendimentos, finalização e adendos (RF-03). Leitura:\
     \ RECORD_READ; escrita: RECORD_WRITE (papel NUTRITIONIST)."
   name: Atendimentos
@@ -65,6 +69,9 @@ paths:
           - ENCOUNTER_UPDATED
           - ENCOUNTER_FINALIZED
           - ENCOUNTER_ADDENDUM_ADDED
+          - MEASUREMENT_RECORDED
+          - MEASUREMENT_CORRECTED
+          - MEASUREMENT_READ
       - description: Filtra por recurso
         in: query
         name: resourceId
@@ -1037,6 +1044,365 @@ paths:
       summary: Finalizar atendimento
       tags:
       - Atendimentos
+  /api/v1/clinics/{clinicId}/patients/{patientId}/encounters/{encounterId}/measurements:
+    get:
+      description: "Já considera as correções. Permissão: RECORD_READ."
+      operationId: listEncounterMeasurements
+      parameters:
+      - in: path
+        name: clinicId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: patientId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: encounterId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MeasurementResponse"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Requisição inválida (validation-error, malformed-request,\
+            \ invalid-parameter)"
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Credencial ausente, inválida ou expirada (unauthorized)"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Vínculo inativo ou papel sem permissão (membership-inactive,\
+            \ insufficient-permission)"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Recurso inexistente ou de outro consultório (not-found)
+      summary: Medidas vigentes do atendimento
+      tags:
+      - Medidas e evolução
+    post:
+      description: "Só em atendimento rascunho (409 encounter-finalized). Um registro\
+        \ original por tipo e atendimento (409 measurement-already-recorded). Permissã\
+        o: RECORD_WRITE."
+      operationId: recordMeasurements
+      parameters:
+      - in: path
+        name: clinicId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: patientId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: encounterId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MeasurementRecordRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MeasurementResponse"
+          description: Medidas registradas
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Requisição inválida (validation-error, malformed-request,\
+            \ invalid-parameter)"
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Credencial ausente, inválida ou expirada (unauthorized)"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Vínculo inativo ou papel sem permissão (membership-inactive,\
+            \ insufficient-permission)"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Recurso inexistente ou de outro consultório (not-found)
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Conflito com o estado atual (ex.: stale-version)"
+      summary: Registrar medidas no atendimento
+      tags:
+      - Medidas e evolução
+  /api/v1/clinics/{clinicId}/patients/{patientId}/measurement-series:
+    get:
+      description: "Valores vigentes por tipo, ordenados por data de aferição. Tipos\
+        \ sem dados no período voltam com `points` vazio. Permissão: RECORD_READ."
+      operationId: getMeasurementSeries
+      parameters:
+      - in: path
+        name: clinicId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: patientId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - description: "Tipos desejados (padrão: todos)"
+        example: WEIGHT
+        in: query
+        name: types
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+            enum:
+            - WEIGHT
+            - HEIGHT
+            - WAIST_CIRCUMFERENCE
+            - HIP_CIRCUMFERENCE
+            - ABDOMINAL_CIRCUMFERENCE
+            - ARM_CIRCUMFERENCE
+            - CALF_CIRCUMFERENCE
+            - BODY_FAT_PERCENTAGE
+          uniqueItems: true
+      - description: Data inicial inclusiva (ISO 8601)
+        example: 2026-01-01
+        in: query
+        name: from
+        required: false
+        schema:
+          type: string
+          format: date
+      - description: Data final inclusiva (ISO 8601)
+        example: 2026-12-31
+        in: query
+        name: to
+        required: false
+        schema:
+          type: string
+          format: date
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MeasurementSeriesResponse"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Requisição inválida (validation-error, malformed-request,\
+            \ invalid-parameter)"
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Credencial ausente, inválida ou expirada (unauthorized)"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Vínculo inativo ou papel sem permissão (membership-inactive,\
+            \ insufficient-permission)"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Recurso inexistente ou de outro consultório (not-found)
+      summary: Evolução das medidas (dados para gráfico)
+      tags:
+      - Medidas e evolução
+  /api/v1/clinics/{clinicId}/patients/{patientId}/measurements/{measurementId}/corrections:
+    post:
+      description: "Cria uma nova medida que substitui a informada, com autor, data\
+        \ e motivo. A anterior continua no histórico. Só a versão mais recente pode\
+        \ ser corrigida (409 measurement-already-corrected). Permissão: RECORD_WRITE."
+      operationId: correctMeasurement
+      parameters:
+      - in: path
+        name: clinicId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: patientId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: measurementId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MeasurementCorrectionRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MeasurementResponse"
+          description: Correção registrada
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Requisição inválida (validation-error, malformed-request,\
+            \ invalid-parameter)"
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Credencial ausente, inválida ou expirada (unauthorized)"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Vínculo inativo ou papel sem permissão (membership-inactive,\
+            \ insufficient-permission)"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Recurso inexistente ou de outro consultório (not-found)
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Conflito com o estado atual (ex.: stale-version)"
+      summary: Corrigir medida
+      tags:
+      - Medidas e evolução
+  /api/v1/clinics/{clinicId}/patients/{patientId}/measurements/{measurementId}/history:
+    get:
+      description: "Registro original e todas as correções, em ordem de registro.\
+        \ Permissão: RECORD_READ."
+      operationId: getMeasurementHistory
+      parameters:
+      - in: path
+        name: clinicId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: patientId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: measurementId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MeasurementResponse"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Requisição inválida (validation-error, malformed-request,\
+            \ invalid-parameter)"
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Credencial ausente, inválida ou expirada (unauthorized)"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Vínculo inativo ou papel sem permissão (membership-inactive,\
+            \ insufficient-permission)"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Recurso inexistente ou de outro consultório (not-found)
+      summary: Histórico da medida
+      tags:
+      - Medidas e evolução
   /api/v1/clinics/{clinicId}/patients/{patientId}/reactivate:
     post:
       description: Idempotente.
@@ -1182,6 +1548,9 @@ components:
           - ENCOUNTER_UPDATED
           - ENCOUNTER_FINALIZED
           - ENCOUNTER_ADDENDUM_ADDED
+          - MEASUREMENT_RECORDED
+          - MEASUREMENT_CORRECTED
+          - MEASUREMENT_READ
           example: PATIENT_CREATED
         actorUserId:
           type: string
@@ -1373,6 +1742,166 @@ components:
           format: uuid
           description: Identificador do usuário na API; nulo se o login é válido mas
             o usuário não foi cadastrado
+    MeasurementCorrectionRequest:
+      type: object
+      properties:
+        measuredOn:
+          type: string
+          format: date
+          description: "Nova data da aferição; padrão: mantém a anterior"
+          example: 2026-03-15
+        reason:
+          type: string
+          description: Motivo da correção
+          example: Erro de digitação.
+          maxLength: 500
+          minLength: 0
+        value:
+          type: number
+          example: 72.3
+          exclusiveMinimum: 0
+      required:
+      - reason
+      - value
+    MeasurementEntry:
+      type: object
+      properties:
+        type:
+          type: string
+          enum:
+          - WEIGHT
+          - HEIGHT
+          - WAIST_CIRCUMFERENCE
+          - HIP_CIRCUMFERENCE
+          - ABDOMINAL_CIRCUMFERENCE
+          - ARM_CIRCUMFERENCE
+          - CALF_CIRCUMFERENCE
+          - BODY_FAT_PERCENTAGE
+          example: WEIGHT
+        value:
+          type: number
+          description: "Valor decimal na unidade do tipo (kg, cm ou %), até 2 casas"
+          example: 72.5
+          exclusiveMinimum: 0
+      required:
+      - type
+      - value
+    MeasurementPoint:
+      type: object
+      properties:
+        encounterId:
+          type: string
+          format: uuid
+        measuredOn:
+          type: string
+          format: date
+          example: 2026-03-15
+        measurementId:
+          type: string
+          format: uuid
+        value:
+          type: number
+          example: 72.5
+    MeasurementRecordRequest:
+      type: object
+      description: Medidas tomadas no atendimento. Omita as não aferidas.
+      properties:
+        measuredOn:
+          type: string
+          format: date
+          description: "Data da aferição; padrão: data clínica do atendimento"
+          example: 2026-03-15
+        measurements:
+          type: array
+          items:
+            $ref: "#/components/schemas/MeasurementEntry"
+          maxItems: 20
+          minItems: 0
+      required:
+      - measurements
+    MeasurementResponse:
+      type: object
+      properties:
+        correctionReason:
+          type: string
+        correctsId:
+          type: string
+          format: uuid
+          description: Medida corrigida por esta (nulo no registro original)
+        encounterId:
+          type: string
+          format: uuid
+        id:
+          type: string
+          format: uuid
+        measuredOn:
+          type: string
+          format: date
+          example: 2026-03-15
+        patientId:
+          type: string
+          format: uuid
+        recordedAt:
+          type: string
+          format: date-time
+        recordedBy:
+          type: string
+          format: uuid
+          description: Quem registrou
+        type:
+          type: string
+          enum:
+          - WEIGHT
+          - HEIGHT
+          - WAIST_CIRCUMFERENCE
+          - HIP_CIRCUMFERENCE
+          - ABDOMINAL_CIRCUMFERENCE
+          - ARM_CIRCUMFERENCE
+          - CALF_CIRCUMFERENCE
+          - BODY_FAT_PERCENTAGE
+        unit:
+          type: string
+          example: kg
+        value:
+          type: number
+          example: 72.5
+    MeasurementSeries:
+      type: object
+      description: "Valores vigentes de um tipo, por data. Lista vazia = sem dados."
+      properties:
+        points:
+          type: array
+          items:
+            $ref: "#/components/schemas/MeasurementPoint"
+        type:
+          type: string
+          enum:
+          - WEIGHT
+          - HEIGHT
+          - WAIST_CIRCUMFERENCE
+          - HIP_CIRCUMFERENCE
+          - ABDOMINAL_CIRCUMFERENCE
+          - ARM_CIRCUMFERENCE
+          - CALF_CIRCUMFERENCE
+          - BODY_FAT_PERCENTAGE
+        unit:
+          type: string
+          example: kg
+    MeasurementSeriesResponse:
+      type: object
+      properties:
+        from:
+          type: string
+          format: date
+          example: 2026-01-01
+        series:
+          type: array
+          items:
+            $ref: "#/components/schemas/MeasurementSeries"
+        to:
+          type: string
+          format: date
+          example: 2026-12-31
     MembershipResponse:
       type: object
       description: Vínculo de um usuário com o consultório

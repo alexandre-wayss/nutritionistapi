@@ -233,6 +233,33 @@ curl -s -X POST $PAC/encounters/<encounterId>/addenda -H "$AUTH" -H 'Content-Typ
 
 O banco também impede alterar um atendimento finalizado ou apagar adendos (triggers na migração `V4`).
 
+### 3. Medidas e evolução (RF-04)
+
+```bash
+# Registrar medidas num atendimento em rascunho (omita as não aferidas; ausente ≠ zero)
+curl -s -X POST $PAC/encounters/<encounterId>/measurements -H "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"measurements":[{"type":"WEIGHT","value":72.5},{"type":"HEIGHT","value":168},{"type":"WAIST_CIRCUMFERENCE","value":84}]}'
+
+# Corrigir uma medida (cria nova versão com autor, data e motivo; a anterior fica no histórico)
+curl -s -X POST $PAC/measurements/<measurementId>/corrections -H "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"value":72.3,"reason":"Erro de digitação"}'
+
+# Evolução para gráfico, com período selecionável
+curl -s "$PAC/measurement-series?types=WEIGHT&types=WAIST_CIRCUMFERENCE&from=2026-01-01&to=2026-12-31" -H "$AUTH"
+```
+
+| Tipo | Unidade | Faixa aceita (proteção contra digitação) |
+| --- | --- | --- |
+| `WEIGHT` | kg | 0,5 a 400 |
+| `HEIGHT` | cm | 20 a 250 |
+| `WAIST_`, `HIP_`, `ABDOMINAL_`, `ARM_`, `CALF_CIRCUMFERENCE` | cm | 5 a 300 |
+| `BODY_FAT_PERCENTAGE` | % | 1 a 80 |
+
+* A unidade é definida pelo servidor a partir do tipo. Valores com até 2 casas decimais, gravados como
+  `numeric(6,2)` (sem arredondamento: mais casas → 400).
+* Medidas nunca são alteradas nem apagadas. Uma correção é uma nova linha que aponta para a anterior;
+  séries e listas mostram só o valor vigente; `/history` mostra a cadeia completa.
+
 ### Edições simultâneas (controle de concorrência)
 
 Recursos editáveis trazem um campo `version`. Ao editar, envie a `version` que você leu por último.
@@ -273,6 +300,7 @@ Monólito organizado por domínio em `src/main/java/br/com/nutri/api`:
 | `audit` | Trilha de auditoria (gravação e consulta) |
 | `patient` | Cadastro de pacientes |
 | `encounter` | Atendimentos do prontuário e adendos |
+| `measurement` | Medidas, correções e séries de evolução |
 | `shared` | Peças comuns: erros (`problem+json`), filtros HTTP (ID de requisição, limite de corpo), paginação |
 
 ## Decisões registradas

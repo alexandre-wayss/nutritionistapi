@@ -27,14 +27,17 @@ public class EncounterService {
     private final EncounterRepository encounters;
     private final EncounterAddendumRepository addenda;
     private final PatientAccess patientAccess;
+    private final EncounterAccess encounterAccess;
     private final ClinicCalendar calendar;
     private final AuditService audit;
 
     public EncounterService(EncounterRepository encounters, EncounterAddendumRepository addenda,
-            PatientAccess patientAccess, ClinicCalendar calendar, AuditService audit) {
+            PatientAccess patientAccess, EncounterAccess encounterAccess, ClinicCalendar calendar,
+            AuditService audit) {
         this.encounters = encounters;
         this.addenda = addenda;
         this.patientAccess = patientAccess;
+        this.encounterAccess = encounterAccess;
         this.calendar = calendar;
         this.audit = audit;
     }
@@ -98,9 +101,7 @@ public class EncounterService {
     }
 
     private Encounter find(ClinicContext ctx, UUID patientId, UUID encounterId) {
-        patientAccess.require(ctx, patientId);
-        return encounters.findByIdAndClinicIdAndPatientId(encounterId, ctx.clinicId(), patientId)
-                .orElseThrow(() -> ApiException.notFound("Atendimento"));
+        return encounterAccess.require(ctx, patientId, encounterId);
     }
 
     private Encounter findEditableDraft(ClinicContext ctx, UUID patientId, UUID encounterId, long expectedVersion) {
