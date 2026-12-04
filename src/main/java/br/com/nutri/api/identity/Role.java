@@ -8,12 +8,14 @@ import java.util.Set;
  * O papel vem do vínculo no banco, nunca do token ou do corpo da requisição.
  */
 public enum Role {
-    /** Gerencia os próprios pacientes, registra atendimentos e publica planos. */
+    /** Gerencia os próprios pacientes, agenda, atendimento e planos. */
     NUTRITIONIST(EnumSet.of(Permission.PATIENT_MANAGE, Permission.RECORD_READ, Permission.RECORD_WRITE,
-            Permission.DIET_PLAN_PUBLISH, Permission.FOOD_CATALOG_READ, Permission.FOOD_CATALOG_WRITE)),
-    /** Administra usuários e consulta a auditoria. Não tem acesso clínico sem o papel NUTRITIONIST. */
-    CLINIC_ADMIN(EnumSet.of(Permission.MEMBERSHIP_MANAGE, Permission.AUDIT_READ)),
-    /** Reservado para a agenda (etapa 2). Ainda não concede nenhuma permissão. */
+            Permission.DIET_PLAN_PUBLISH, Permission.FOOD_CATALOG_READ, Permission.FOOD_CATALOG_WRITE,
+            Permission.SCHEDULE_READ, Permission.SCHEDULE_CONFIGURE, Permission.APPOINTMENT_MANAGE)),
+    /** Administra usuários, horários do consultório e consulta a auditoria. Sem acesso clínico nem à agenda de pacientes. */
+    CLINIC_ADMIN(EnumSet.of(Permission.MEMBERSHIP_MANAGE, Permission.AUDIT_READ,
+            Permission.SCHEDULE_READ, Permission.SCHEDULE_CONFIGURE)),
+    /** Reservado para o perfil de equipe/recepção (RF-11). Ainda não concede nenhuma permissão. */
     RECEPTIONIST(EnumSet.noneOf(Permission.class));
 
     private final Set<Permission> permissions;

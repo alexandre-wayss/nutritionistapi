@@ -21,9 +21,9 @@ Referência detalhada de autenticação, fluxo clínico, erros e decisões. Para
 
 | Papel | Permissões |
 | --- | --- |
-| `NUTRITIONIST` | `PATIENT_MANAGE`, `RECORD_READ`, `RECORD_WRITE`, `DIET_PLAN_PUBLISH`, `FOOD_CATALOG_READ`, `FOOD_CATALOG_WRITE` |
-| `CLINIC_ADMIN` | `MEMBERSHIP_MANAGE`, `AUDIT_READ` (sem acesso clínico) |
-| `RECEPTIONIST` | nenhuma ainda (reservado para a agenda, etapa 2) |
+| `NUTRITIONIST` | `PATIENT_MANAGE`, `RECORD_READ`, `RECORD_WRITE`, `DIET_PLAN_PUBLISH`, `FOOD_CATALOG_READ`, `FOOD_CATALOG_WRITE`, `SCHEDULE_READ`, `SCHEDULE_CONFIGURE`, `APPOINTMENT_MANAGE` |
+| `CLINIC_ADMIN` | `MEMBERSHIP_MANAGE`, `AUDIT_READ`, `SCHEDULE_READ`, `SCHEDULE_CONFIGURE` (sem acesso clínico nem à agenda de pacientes) |
+| `RECEPTIONIST` | nenhuma ainda (reservado para equipe/recepção, etapa 3 / RF-11) |
 
 Acessos negados (403) e ações administrativas ficam na trilha de auditoria
 (`GET /api/v1/clinics/{clinicId}/audit-events`, apenas `CLINIC_ADMIN`).
@@ -326,6 +326,64 @@ USDA_API_KEY=<sua-chave> ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev \
 A aplicação encerra sozinha ao terminar (código 0 = sucesso). Se a USDA responder 429 (limite de uso), o
 importador espera 1 minuto e tenta de novo, até 5 vezes. A chave nunca vai em URL, log ou arquivo versionado.
 
+### 6. Agenda e horário do consultório (RF-08)
+
+Cada consultório define o seu fuso horário (IANA, padrão `America/Sao_Paulo`) e suas janelas semanais de atendimento.
+Em desenvolvimento (`dev`), os consultórios fictícios já nascem com segunda a sexta, `08:00–12:00` e `13:00–18:00`.
+
+* **Horário do consultório**: `SCHEDULE_READ` e `SCHEDULE_CONFIGURE` (`NUTRITIONIST` e `CLINIC_ADMIN`).
+* **Consultas**: `APPOINTMENT_MANAGE` (apenas `NUTRITIONIST`, sobre os próprios pacientes ativos).
+
+```bash
+# Consultar horário configurado do consultório
+curl -s $API/schedule-config -H "$AUTH"
+
+# Configurar fuso e janelas semanais (envie a version lida)
+curl -s -X PUT $API/schedule-config -H "$AUTH" -H 'Content-Type: application/json' -d '{
+  "version": 0,
+  "timeZone": "America/Sao_Paulo",
+  "windows": [
+    {"dayOfWeek": "MONDAY", "startTime": "08:00", "endTime": "12:00"},
+    {"dayOfWeek": "MONDAY", "startTime": "13:00", "endTime": "18:00"}
+  ]
+}'
+
+# Agendar consulta (ISO 8601 com deslocamento/fuso; duração entre 5 min e 8 h)
+curl -s -X POST $API/appointments -H "$AUTH" -H 'Content-Type: application/json' -d '{
+  "patientId": "<patientId>",
+  "startsAt": "2026-12-07T09:00:00-03:00",
+  "endsAt": "2026-12-07T10:00:00-03:00",
+  "notes": "Primeira consulta"
+}'
+
+# Listar agenda por período
+curl -s "$API/appointments?from=2026-12-07T00:00:00-03:00&to=2026-12-07T23:59:59-03:00" -H "$AUTH"
+
+# Confirmar, reagendar, cancelar, registrar comparecimento ou falta (enviando version)
+curl -s -X POST $API/appointments/<appointmentId>/confirm -H "$AUTH" -H 'Content-Type: application/json' -d '{"version": 0}'
+curl -s -X POST $API/appointments/<appointmentId>/reschedule -H "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"version": 1, "startsAt": "2026-12-07T14:00:00-03:00", "endsAt": "2026-12-07T15:00:00-03:00"}'
+curl -s -X POST $API/appointments/<appointmentId>/cancel -H "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"version": 2, "reason": "Paciente solicitou remarcar"}'
+curl -s -X POST $API/appointments/<appointmentId>/attend -H "$AUTH" -H 'Content-Type: application/json' -d '{"version": 0}'
+curl -s -X POST $API/appointments/<appointmentId>/no-show -H "$AUTH" -H 'Content-Type: application/json' -d '{"version": 0}'
+```
+
+* Os horários enviados em qualquer fuso são normalizados e devolvidos no fuso configurado do consultório.
+* Horários fora do expediente respondem **409 `outside-working-hours`**; intervalos inválidos respondem **400 `invalid-appointment-interval`**.
+* **Estados e transições:**
+
+| Estado | O que pode fazer a seguir |
+| --- | --- |
+| `SCHEDULED` | Confirmar (`CONFIRMED`), reagendar (`SCHEDULED`), cancelar (`CANCELED`), comparecimento (`ATTENDED`), falta (`NO_SHOW`) |
+| `CONFIRMED` | Reagendar (volta para `SCHEDULED`), cancelar (`CANCELED`), comparecimento (`ATTENDED`), falta (`NO_SHOW`) |
+| `CANCELED` | Somente leitura; histórico preservado e horário liberado para novos agendamentos |
+| `ATTENDED`, `NO_SHOW` | Estados finais (transição posterior → **409 `invalid-appointment-transition`**) |
+
+* **Bloqueio de sobreposição sob concorrência** (testado em `AppointmentConcurrencyTest`):
+  * alterações na agenda do profissional travam o vínculo dele (`SELECT ... FOR UPDATE`), serializando agendamentos e reagendamentos simultâneos para o mesmo profissional (sem bloquear outros profissionais);
+  * no banco, a *exclusion constraint* `ex_appointment_no_overlap` (`EXCLUDE USING gist` com `tstzrange(starts_at, ends_at, '[)')` e `WHERE (status <> 'CANCELED')`) garante que nenhuma consulta ativa se sobreponha; intervalos encostados (ex.: `09:00–10:00` e `10:00–11:00`) são aceitos e conflitos respondem **409 `appointment-overlap`**.
+
 ### Edições simultâneas (controle de concorrência)
 
 Recursos editáveis trazem um campo `version`. Ao editar, envie a `version` que você leu por último.
@@ -391,3 +449,7 @@ Todos os erros seguem `application/problem+json` (RFC 9457):
   editar e excluir alimentos próprios (`sourceCode = CLINIC_CUSTOM`) e receitas (`sourceCode = CLINIC_RECIPE`), ambos
   com versão incremental (`"1"`, `"2"`...) e isolados por consultório; planos publicados mantêm a cópia nutricional
   congelada mesmo após alterações em alimentos ou receitas.
+* **Agenda e horários do consultório (RF-08)**: cada consultório configura fuso IANA e janelas semanais; novos
+  agendamentos validam contra o expediente, serializam alterações por profissional (`SELECT ... FOR UPDATE` no
+  vínculo) e contam com *exclusion constraint* GiST no PostgreSQL (`ex_appointment_no_overlap`) para impedir
+  horários ativos sobrepostos mesmo sob concorrência. Cancelamento preserva o registro e libera o horário.

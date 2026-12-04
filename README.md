@@ -14,7 +14,7 @@
   <img alt="Spring Boot 4.2" src="https://img.shields.io/badge/Spring%20Boot-4.2-6DB33F">
   <img alt="PostgreSQL 18" src="https://img.shields.io/badge/PostgreSQL-18-336791">
   <img alt="OIDC" src="https://img.shields.io/badge/Auth-OIDC%20%2F%20JWT-blue">
-  <img alt="Testes" src="https://img.shields.io/badge/testes-97%20passando-brightgreen">
+  <img alt="Testes" src="https://img.shields.io/badge/testes-104%20passando-brightgreen">
 </p>
 
 > Projeto de portfólio. Todos os dados do repositório (usuários, pacientes, senhas) são **fictícios**.
@@ -35,6 +35,8 @@ O que a API faz hoje:
 * **Catálogo de alimentos e receitas**: 15 nutrientes por 100 g e medidas caseiras, importados da base pública da USDA, mais
   alimentos próprios e receitas isolados por consultório, com totais nutricionais por refeição e por plano (parciais
   quando falta conversão para gramas).
+* **Agenda**: horários configuráveis por consultório, agendamento, confirmação, reagendamento, cancelamento e registro
+  de comparecimento/falta, com bloqueio de horários sobrepostos inclusive sob concorrência.
 * **Auditoria**: quem fez o quê, em qual recurso e com qual resultado, sem expor conteúdo clínico.
 
 ## Destaques técnicos
@@ -43,11 +45,11 @@ O que a API faz hoje:
 | --- | --- |
 | **Isolamento entre consultórios** | Toda rota passa por um ponto único de autorização (`ClinicAccessService`). Recurso de outro consultório responde 404, sem revelar que existe. Chaves estrangeiras compostas `(clinic_id, id)` impedem vínculos cruzados no banco. |
 | **Autenticação** | *Resource server* OAuth2/OIDC: valida assinatura, emissor, audiência e validade do JWT. Papéis vêm do banco a cada requisição, não do token, então desativar um vínculo bloqueia a próxima chamada. |
-| **Regras garantidas no banco** | Triggers impedem alterar atendimentos finalizados e planos publicados; um índice único parcial garante no máximo um plano vigente por paciente. A aplicação valida, e o banco é a última linha de defesa. |
-| **Concorrência** | Controle otimista com `version` (409 em edições conflitantes) e trava pessimista na publicação de planos. Publicações simultâneas recebem versões 1, 2, 3... sem duplicar a vigente (testado com threads concorrentes). |
+| **Regras garantidas no banco** | Triggers impedem alterar atendimentos finalizados e planos publicados; um índice único parcial garante no máximo um plano vigente por paciente; uma *exclusion constraint* GiST impede consultas sobrepostas na agenda. A aplicação valida, e o banco é a última linha de defesa. |
+| **Concorrência** | Controle otimista com `version` (409 em edições conflitantes) e travas pessimistas na publicação de planos e na agenda do profissional. Publicações e agendamentos simultâneos foram testados com threads concorrentes. |
 | **Privilégio mínimo** | A aplicação conecta com um usuário que só lê e grava dados; só o Flyway altera o esquema. A auditoria é somente inclusão: o usuário da aplicação não tem `UPDATE`/`DELETE` nela. |
 | **Contrato da API** | OpenAPI gerado do código e versionado no repositório; um teste falha se o contrato mudar sem atualizar o arquivo. Erros padronizados em `problem+json` (RFC 9457) com código estável e `requestId`. |
-| **Testes reais** | 97 testes com PostgreSQL de verdade via Testcontainers, incluindo token ausente, expirado, com emissor ou audiência errados, papel sem permissão e acesso entre consultórios. |
+| **Testes reais** | 104 testes com PostgreSQL de verdade via Testcontainers, incluindo token ausente, expirado, com emissor ou audiência errados, papel sem permissão e acesso entre consultórios. |
 | **Integração externa** | Importador idempotente da USDA FoodData Central, com retentativa em limite de uso (429) e chave fora do código. Os dados são copiados para o banco, então um plano publicado nunca muda porque a fonte mudou. |
 | **Privacidade** | Logs sem corpo de requisição nem dados clínicos; tamanho de corpo e de página limitados; campos desconhecidos no JSON são recusados. |
 
@@ -86,7 +88,7 @@ flowchart LR
 
 ## Endpoints
 
-40 operações documentadas em [openapi/openapi.yaml](openapi/openapi.yaml) e na Swagger UI (perfil `dev`).
+50 operações documentadas em [openapi/openapi.yaml](openapi/openapi.yaml) e na Swagger UI (perfil `dev`).
 As rotas de dados ficam sob `/api/v1/clinics/{clinicId}`.
 
 | Recurso | Operações |
@@ -98,6 +100,8 @@ As rotas de dados ficam sob `/api/v1/clinics/{clinicId}`.
 | `/patients/{id}/diet-plans` | Rascunho, edição, publicação, revisão, plano vigente e histórico, com nutrientes dos itens ligados ao catálogo |
 | `/foods` | Buscar alimentos (globais + próprios), consultar nutrientes e cadastrar, editar e excluir alimentos próprios |
 | `/recipes` | Cadastrar, buscar, consultar, editar e excluir receitas do consultório com cálculo por porção |
+| `/schedule-config` | Consultar e configurar fuso horário e janelas semanais de funcionamento do consultório |
+| `/appointments` | Agendar, listar, consultar, confirmar, reagendar, cancelar e marcar comparecimento ou falta |
 | `/memberships` | Ativar e desativar vínculos da equipe |
 | `/audit-events` | Consultar a trilha de auditoria (administrador) |
 
@@ -243,12 +247,13 @@ src/main/java/br/com/nutri/api
 ├── measurement   medidas, correções e séries de evolução
 ├── dietplan      planos alimentares e versões
 ├── catalog       catálogo de alimentos, receitas e importador da USDA
+├── schedule      horário do consultório e agenda de consultas
 ├── audit         trilha de auditoria
 ├── config        segurança, OpenAPI e propriedades
 └── shared        erros, paginação e filtros HTTP
 ```
 
-Migrações em [src/main/resources/db/migration](src/main/resources/db/migration) (`V1` a `V10`).
+Migrações em [src/main/resources/db/migration](src/main/resources/db/migration) (`V1` a `V11`).
 
 ## Status e próximos passos
 
@@ -258,7 +263,8 @@ Migrações em [src/main/resources/db/migration](src/main/resources/db/migration
 | Autenticação OIDC e isolamento entre consultórios | Concluída |
 | Pacientes, prontuário, medidas, planos versionados, auditoria | Concluída |
 | Catálogo de alimentos (USDA + próprios), receitas e totais nutricionais no plano | Concluída |
-| Agenda, PDF do plano, anexos | Planejada |
+| Agenda e horário configurável do consultório | Concluída |
+| PDF do plano e anexos | Planejada |
 | Equipe com convites e portal do paciente | Planejada |
 
 Requisitos completos em [REQUISITOS.md](REQUISITOS.md). Pendências antes de uso com dados reais (MFA, HTTPS,

@@ -33,3 +33,22 @@ INSERT INTO membership_role (membership_id, role) VALUES
     ('c1000000-0000-4000-8000-000000000003', 'CLINIC_ADMIN'),
     ('d1000000-0000-4000-8000-000000000004', 'NUTRITIONIST')
 ON CONFLICT DO NOTHING;
+
+-- Horário padrão de atendimento (segunda a sexta, 08:00-12:00 e 13:00-18:00) para os consultórios fictícios.
+INSERT INTO clinic_working_window (id, clinic_id, day_of_week, start_time, end_time)
+SELECT gen_random_uuid(), c.id, w.day_of_week, w.start_time, w.end_time
+FROM clinic c
+CROSS JOIN (VALUES
+    ('MONDAY',    time '08:00', time '12:00'),
+    ('MONDAY',    time '13:00', time '18:00'),
+    ('TUESDAY',   time '08:00', time '12:00'),
+    ('TUESDAY',   time '13:00', time '18:00'),
+    ('WEDNESDAY', time '08:00', time '12:00'),
+    ('WEDNESDAY', time '13:00', time '18:00'),
+    ('THURSDAY',  time '08:00', time '12:00'),
+    ('THURSDAY',  time '13:00', time '18:00'),
+    ('FRIDAY',    time '08:00', time '12:00'),
+    ('FRIDAY',    time '13:00', time '18:00')
+) AS w(day_of_week, start_time, end_time)
+WHERE c.id IN ('aaaaaaaa-0000-4000-8000-00000000000a', 'bbbbbbbb-0000-4000-8000-00000000000b')
+  AND NOT EXISTS (SELECT 1 FROM clinic_working_window existing WHERE existing.clinic_id = c.id);

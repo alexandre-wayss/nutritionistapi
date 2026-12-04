@@ -17,6 +17,10 @@ servers:
 security:
 - bearerAuth: []
 tags:
+- description: "Configuração de horário do consultório e agendamento de consultas\
+    \ (RF-08). Horário: SCHEDULE_READ / SCHEDULE_CONFIGURE (NUTRITIONIST e CLINIC_ADMIN).\
+    \ Consultas: APPOINTMENT_MANAGE (apenas NUTRITIONIST)."
+  name: Agenda
 - description: Usuários vinculados ao consultório
   name: Vínculos
 - description: "Medidas por atendimento, correções com histórico e séries para grá\
@@ -47,6 +51,542 @@ tags:
 - description: Quem está autenticado e a quais consultórios tem acesso
   name: Usuário atual
 paths:
+  /api/v1/clinics/{clinicId}/appointments:
+    get:
+      description: "Ordenação estável: startsAt ascendente, depois id. Filtra por\
+        \ período (ISO 8601 com fuso), paciente e estado."
+      operationId: listAppointments
+      parameters:
+      - in: path
+        name: clinicId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - description: Início mínimo (ISO 8601 com deslocamento)
+        example: 2026-12-01T00:00:00-03:00
+        in: query
+        name: from
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - description: Início máximo (ISO 8601 com deslocamento)
+        example: 2026-12-31T23:59:59-03:00
+        in: query
+        name: to
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: patientId
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: status
+        required: false
+        schema:
+          type: string
+          enum:
+          - SCHEDULED
+          - CONFIRMED
+          - CANCELED
+          - ATTENDED
+          - NO_SHOW
+      - in: query
+        name: page
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+          minimum: 0
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 20
+          maximum: 100
+          minimum: 1
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageResponseAppointmentResponse"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Requisição inválida (validation-error, malformed-request,\
+            \ invalid-parameter)"
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Credencial ausente, inválida ou expirada (unauthorized)"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Vínculo inativo ou papel sem permissão (membership-inactive,\
+            \ insufficient-permission)"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Recurso inexistente ou de outro consultório (not-found)
+      summary: Listar agenda do profissional
+      tags:
+      - Agenda
+    post:
+      description: "Exige paciente ativo, horário dentro do expediente do consultó\
+        rio (409 outside-working-hours) e sem sobreposição com consultas ativas do\
+        \ mesmo profissional (409 appointment-overlap)."
+      operationId: scheduleAppointment
+      parameters:
+      - in: path
+        name: clinicId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppointmentScheduleRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppointmentResponse"
+          description: Consulta agendada
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Requisição inválida (validation-error, malformed-request,\
+            \ invalid-parameter)"
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Credencial ausente, inválida ou expirada (unauthorized)"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Vínculo inativo ou papel sem permissão (membership-inactive,\
+            \ insufficient-permission)"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Recurso inexistente ou de outro consultório (not-found)
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Conflito com o estado atual (ex.: stale-version)"
+      summary: Agendar consulta
+      tags:
+      - Agenda
+  /api/v1/clinics/{clinicId}/appointments/{appointmentId}:
+    get:
+      operationId: getAppointment
+      parameters:
+      - in: path
+        name: clinicId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: appointmentId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppointmentResponse"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Requisição inválida (validation-error, malformed-request,\
+            \ invalid-parameter)"
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Credencial ausente, inválida ou expirada (unauthorized)"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Vínculo inativo ou papel sem permissão (membership-inactive,\
+            \ insufficient-permission)"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Recurso inexistente ou de outro consultório (not-found)
+      summary: Consultar agendamento
+      tags:
+      - Agenda
+  /api/v1/clinics/{clinicId}/appointments/{appointmentId}/attend:
+    post:
+      operationId: markAppointmentAttended
+      parameters:
+      - in: path
+        name: clinicId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: appointmentId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppointmentVersionRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppointmentResponse"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Requisição inválida (validation-error, malformed-request,\
+            \ invalid-parameter)"
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Credencial ausente, inválida ou expirada (unauthorized)"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Vínculo inativo ou papel sem permissão (membership-inactive,\
+            \ insufficient-permission)"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Recurso inexistente ou de outro consultório (not-found)
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Conflito com o estado atual (ex.: stale-version)"
+      summary: Registrar comparecimento
+      tags:
+      - Agenda
+  /api/v1/clinics/{clinicId}/appointments/{appointmentId}/cancel:
+    post:
+      description: Preserva o registro no histórico e libera o horário para novos
+        agendamentos.
+      operationId: cancelAppointment
+      parameters:
+      - in: path
+        name: clinicId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: appointmentId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppointmentCancelRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppointmentResponse"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Requisição inválida (validation-error, malformed-request,\
+            \ invalid-parameter)"
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Credencial ausente, inválida ou expirada (unauthorized)"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Vínculo inativo ou papel sem permissão (membership-inactive,\
+            \ insufficient-permission)"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Recurso inexistente ou de outro consultório (not-found)
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Conflito com o estado atual (ex.: stale-version)"
+      summary: Cancelar consulta
+      tags:
+      - Agenda
+  /api/v1/clinics/{clinicId}/appointments/{appointmentId}/confirm:
+    post:
+      description: Muda o estado de SCHEDULED para CONFIRMED. Envie a version lida
+        por último.
+      operationId: confirmAppointment
+      parameters:
+      - in: path
+        name: clinicId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: appointmentId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppointmentVersionRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppointmentResponse"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Requisição inválida (validation-error, malformed-request,\
+            \ invalid-parameter)"
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Credencial ausente, inválida ou expirada (unauthorized)"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Vínculo inativo ou papel sem permissão (membership-inactive,\
+            \ insufficient-permission)"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Recurso inexistente ou de outro consultório (not-found)
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Conflito com o estado atual (ex.: stale-version)"
+      summary: Confirmar consulta
+      tags:
+      - Agenda
+  /api/v1/clinics/{clinicId}/appointments/{appointmentId}/no-show:
+    post:
+      operationId: markAppointmentNoShow
+      parameters:
+      - in: path
+        name: clinicId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: appointmentId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppointmentVersionRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppointmentResponse"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Requisição inválida (validation-error, malformed-request,\
+            \ invalid-parameter)"
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Credencial ausente, inválida ou expirada (unauthorized)"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Vínculo inativo ou papel sem permissão (membership-inactive,\
+            \ insufficient-permission)"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Recurso inexistente ou de outro consultório (not-found)
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Conflito com o estado atual (ex.: stale-version)"
+      summary: Registrar falta
+      tags:
+      - Agenda
+  /api/v1/clinics/{clinicId}/appointments/{appointmentId}/reschedule:
+    post:
+      description: "Altera o horário da consulta ativa (SCHEDULED ou CONFIRMED), volta\
+        \ o estado para SCHEDULED e libera o horário anterior."
+      operationId: rescheduleAppointment
+      parameters:
+      - in: path
+        name: clinicId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: appointmentId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppointmentRescheduleRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppointmentResponse"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Requisição inválida (validation-error, malformed-request,\
+            \ invalid-parameter)"
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Credencial ausente, inválida ou expirada (unauthorized)"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Vínculo inativo ou papel sem permissão (membership-inactive,\
+            \ insufficient-permission)"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Recurso inexistente ou de outro consultório (not-found)
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Conflito com o estado atual (ex.: stale-version)"
+      summary: Reagendar consulta
+      tags:
+      - Agenda
   /api/v1/clinics/{clinicId}/audit-events:
     get:
       description: "Permissão: AUDIT_READ (papel CLINIC_ADMIN). Ordenação: mais recentes\
@@ -98,6 +638,15 @@ paths:
           - RECIPE_CREATED
           - RECIPE_UPDATED
           - RECIPE_DELETED
+          - CLINIC_SCHEDULE_UPDATED
+          - APPOINTMENT_SCHEDULED
+          - APPOINTMENT_CONFIRMED
+          - APPOINTMENT_RESCHEDULED
+          - APPOINTMENT_CANCELED
+          - APPOINTMENT_ATTENDED
+          - APPOINTMENT_NO_SHOW
+          - APPOINTMENT_READ
+          - APPOINTMENT_LISTED
       - description: Filtra por recurso
         in: query
         name: resourceId
@@ -2633,6 +3182,113 @@ paths:
       summary: Editar receita do consultório
       tags:
       - Receitas
+  /api/v1/clinics/{clinicId}/schedule-config:
+    get:
+      description: "Retorna o fuso horário e as janelas semanais configuradas. Permissã\
+        o: SCHEDULE_READ."
+      operationId: getClinicScheduleConfig
+      parameters:
+      - in: path
+        name: clinicId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClinicScheduleConfigResponse"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Requisição inválida (validation-error, malformed-request,\
+            \ invalid-parameter)"
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Credencial ausente, inválida ou expirada (unauthorized)"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Vínculo inativo ou papel sem permissão (membership-inactive,\
+            \ insufficient-permission)"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Recurso inexistente ou de outro consultório (not-found)
+      summary: Consultar horário do consultório
+      tags:
+      - Agenda
+    put:
+      description: "Substitui fuso e janelas semanais de atendimento. Envie a version\
+        \ lida por último (409 stale-version). Permissão: SCHEDULE_CONFIGURE."
+      operationId: updateClinicScheduleConfig
+      parameters:
+      - in: path
+        name: clinicId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClinicScheduleConfigUpdateRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClinicScheduleConfigResponse"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Requisição inválida (validation-error, malformed-request,\
+            \ invalid-parameter)"
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Credencial ausente, inválida ou expirada (unauthorized)"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Vínculo inativo ou papel sem permissão (membership-inactive,\
+            \ insufficient-permission)"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Recurso inexistente ou de outro consultório (not-found)
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Conflito com o estado atual (ex.: stale-version)"
+      summary: Configurar horário do consultório
+      tags:
+      - Agenda
   /api/v1/me:
     get:
       description: Use após o login para descobrir o clinicId usado nas demais rotas.
@@ -2696,6 +3352,142 @@ components:
           format: uuid
         text:
           type: string
+    AppointmentCancelRequest:
+      type: object
+      description: Cancelamento de consulta (preserva histórico)
+      properties:
+        reason:
+          type: string
+          description: Motivo opcional do cancelamento
+          example: Paciente solicitou remarcar
+          maxLength: 500
+          minLength: 0
+        version:
+          type: integer
+          format: int64
+          description: Versão lida por último
+          example: 0
+      required:
+      - version
+    AppointmentRescheduleRequest:
+      type: object
+      description: Novo horário para a consulta
+      properties:
+        endsAt:
+          type: string
+          format: date-time
+          example: 2026-12-08T15:00:00-03:00
+        startsAt:
+          type: string
+          format: date-time
+          example: 2026-12-08T14:00:00-03:00
+        version:
+          type: integer
+          format: int64
+          description: Versão lida por último
+          example: 0
+      required:
+      - endsAt
+      - startsAt
+      - version
+    AppointmentResponse:
+      type: object
+      description: Consulta agendada (horários no fuso configurado do consultório)
+      properties:
+        attendedAt:
+          type: string
+          format: date-time
+        canceledAt:
+          type: string
+          format: date-time
+        cancellationReason:
+          type: string
+        confirmedAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        createdBy:
+          type: string
+          format: uuid
+        endsAt:
+          type: string
+          format: date-time
+          example: 2026-12-07T10:00:00-03:00
+        id:
+          type: string
+          format: uuid
+        noShowAt:
+          type: string
+          format: date-time
+        notes:
+          type: string
+        patientId:
+          type: string
+          format: uuid
+        professionalUserId:
+          type: string
+          format: uuid
+        startsAt:
+          type: string
+          format: date-time
+          example: 2026-12-07T09:00:00-03:00
+        status:
+          type: string
+          enum:
+          - SCHEDULED
+          - CONFIRMED
+          - CANCELED
+          - ATTENDED
+          - NO_SHOW
+        updatedAt:
+          type: string
+          format: date-time
+        version:
+          type: integer
+          format: int64
+          example: 0
+    AppointmentScheduleRequest:
+      type: object
+      description: Dados para agendar uma consulta
+      properties:
+        endsAt:
+          type: string
+          format: date-time
+          description: Término da consulta em ISO 8601 com fuso ou deslocamento
+          example: 2026-12-07T10:00:00-03:00
+        notes:
+          type: string
+          description: Observação administrativa opcional (evite conteúdo clínico)
+          example: Primeira consulta
+          maxLength: 2000
+          minLength: 0
+        patientId:
+          type: string
+          format: uuid
+          description: Identificador do paciente (ativo e sob responsabilidade do
+            profissional)
+        startsAt:
+          type: string
+          format: date-time
+          description: Início da consulta em ISO 8601 com fuso ou deslocamento
+          example: 2026-12-07T09:00:00-03:00
+      required:
+      - endsAt
+      - patientId
+      - startsAt
+    AppointmentVersionRequest:
+      type: object
+      description: Confirma a versão da consulta para mudança de estado
+      properties:
+        version:
+          type: integer
+          format: int64
+          description: Versão lida por último
+          example: 0
+      required:
+      - version
     AuditEventResponse:
       type: object
       description: Evento da trilha de auditoria (sem conteúdo clínico)
@@ -2735,6 +3527,15 @@ components:
           - RECIPE_CREATED
           - RECIPE_UPDATED
           - RECIPE_DELETED
+          - CLINIC_SCHEDULE_UPDATED
+          - APPOINTMENT_SCHEDULED
+          - APPOINTMENT_CONFIRMED
+          - APPOINTMENT_RESCHEDULED
+          - APPOINTMENT_CANCELED
+          - APPOINTMENT_ATTENDED
+          - APPOINTMENT_NO_SHOW
+          - APPOINTMENT_READ
+          - APPOINTMENT_LISTED
           example: PATIENT_CREATED
         actorUserId:
           type: string
@@ -2760,6 +3561,79 @@ components:
         resourceType:
           type: string
           example: PATIENT
+    ClinicScheduleConfigResponse:
+      type: object
+      description: Horário de funcionamento configurado do consultório
+      properties:
+        timeZone:
+          type: string
+          example: America/Sao_Paulo
+        updatedAt:
+          type: string
+          format: date-time
+        version:
+          type: integer
+          format: int64
+          example: 0
+        windows:
+          type: array
+          items:
+            $ref: "#/components/schemas/ClinicWorkingWindow"
+    ClinicScheduleConfigUpdateRequest:
+      type: object
+      description: Substitui o fuso e as janelas de funcionamento do consultório.
+        Envie a version lida por último.
+      properties:
+        timeZone:
+          type: string
+          description: Fuso IANA do consultório
+          example: America/Sao_Paulo
+          maxLength: 64
+          minLength: 0
+        version:
+          type: integer
+          format: int64
+          description: Versão lida por último (controle de concorrência)
+          example: 0
+        windows:
+          type: array
+          description: Janelas de atendimento; lista vazia fecha a agenda até nova
+            configuração.
+          items:
+            $ref: "#/components/schemas/ClinicWorkingWindow"
+          maxItems: 50
+          minItems: 0
+      required:
+      - timeZone
+      - version
+      - windows
+    ClinicWorkingWindow:
+      type: object
+      description: Janela de atendimento em um dia da semana (horário local do consultório)
+      properties:
+        dayOfWeek:
+          type: string
+          enum:
+          - MONDAY
+          - TUESDAY
+          - WEDNESDAY
+          - THURSDAY
+          - FRIDAY
+          - SATURDAY
+          - SUNDAY
+          example: MONDAY
+        endTime:
+          type: string
+          description: Término (HH:mm)
+          example: 12:00
+        startTime:
+          type: string
+          description: Início (HH:mm)
+          example: 08:00
+      required:
+      - dayOfWeek
+      - endTime
+      - startTime
     CustomFoodCreateRequest:
       type: object
       description: Dados para cadastrar um alimento próprio do consultório
@@ -3756,6 +4630,35 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/NutrientValue"
+    PageResponseAppointmentResponse:
+      type: object
+      description: Página de resultados
+      properties:
+        items:
+          type: array
+          description: Itens desta página
+          items:
+            $ref: "#/components/schemas/AppointmentResponse"
+        page:
+          type: integer
+          format: int32
+          description: "Número da página, começando em 0"
+          example: 0
+        size:
+          type: integer
+          format: int32
+          description: Tamanho da página
+          example: 20
+        totalItems:
+          type: integer
+          format: int64
+          description: Total de itens em todas as páginas
+          example: 42
+        totalPages:
+          type: integer
+          format: int32
+          description: Total de páginas
+          example: 3
     PageResponseAuditEventResponse:
       type: object
       description: Página de resultados
