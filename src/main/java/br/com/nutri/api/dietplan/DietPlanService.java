@@ -62,7 +62,7 @@ public class DietPlanService {
     public DietPlanView createDraft(ClinicContext ctx, UUID patientId, DietPlanContent content) {
         patientAccess.requireActive(ctx, patientId);
         DietPlan plan = plans.save(new DietPlan(ctx.clinicId(), patientId, ctx.userId(), null,
-                nutrition.apply(content, false)));
+                nutrition.apply(ctx.clinicId(), content, false)));
         audit.recordSuccess(ctx, AuditAction.DIET_PLAN_CREATED, RESOURCE, plan.getId());
         return view(plan);
     }
@@ -78,7 +78,7 @@ public class DietPlanService {
         }
         DietPlan draft = plans.save(
                 new DietPlan(ctx.clinicId(), patientId, ctx.userId(), source.getId(),
-                        nutrition.apply(source.toContent(), true)));
+                        nutrition.apply(ctx.clinicId(), source.toContent(), true)));
         audit.recordSuccess(ctx, AuditAction.DIET_PLAN_REVISION_CREATED, RESOURCE, draft.getId());
         return view(draft);
     }
@@ -88,7 +88,7 @@ public class DietPlanService {
             DietPlanContent content) {
         DietPlan plan = findDraft(ctx, patientId, planId, expectedVersion);
         plans.deleteMealsOf(plan.getId());
-        plan.replaceContent(nutrition.apply(content, false));
+        plan.replaceContent(nutrition.apply(ctx.clinicId(), content, false));
         // A entidade já é gerenciada nesta transação: basta gravar (flush). Um save() faria merge, que tentaria
         // buscar no banco as refeições novas ainda não gravadas.
         plans.flush();

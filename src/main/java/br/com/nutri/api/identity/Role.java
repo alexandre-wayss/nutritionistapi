@@ -10,7 +10,7 @@ import java.util.Set;
 public enum Role {
     /** Gerencia os próprios pacientes, registra atendimentos e publica planos. */
     NUTRITIONIST(EnumSet.of(Permission.PATIENT_MANAGE, Permission.RECORD_READ, Permission.RECORD_WRITE,
-            Permission.DIET_PLAN_PUBLISH, Permission.FOOD_CATALOG_READ)),
+            Permission.DIET_PLAN_PUBLISH, Permission.FOOD_CATALOG_READ, Permission.FOOD_CATALOG_WRITE)),
     /** Administra usuários e consulta a auditoria. Não tem acesso clínico sem o papel NUTRITIONIST. */
     CLINIC_ADMIN(EnumSet.of(Permission.MEMBERSHIP_MANAGE, Permission.AUDIT_READ)),
     /** Reservado para a agenda (etapa 2). Ainda não concede nenhuma permissão. */

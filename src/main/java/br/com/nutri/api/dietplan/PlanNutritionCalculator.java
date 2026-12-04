@@ -34,15 +34,16 @@ public class PlanNutritionCalculator {
      * @param lenient falso ao criar ou editar: referência inválida vira erro 400. Verdadeiro ao criar uma revisão:
      *     o catálogo pode ter mudado desde a publicação, então o item problemático apenas fica sem cálculo.
      */
-    public DietPlanContent apply(DietPlanContent content, boolean lenient) {
+    public DietPlanContent apply(UUID clinicId, DietPlanContent content, boolean lenient) {
         Set<UUID> foodIds = content.meals().stream()
                 .flatMap(meal -> meal.items().stream())
                 .flatMap(item -> Stream.concat(Stream.of(item.portion()), item.substitutions().stream()))
                 .map(FoodPortion::catalogFoodId)
                 .filter(id -> id != null)
                 .collect(Collectors.toSet());
-        Map<UUID, Food> catalog = foods.findAllById(foodIds).stream()
-                .collect(Collectors.toMap(Food::getId, Function.identity()));
+        Map<UUID, Food> catalog = foodIds.isEmpty() ? Map.of()
+                : foods.findAllVisibleByIdIn(clinicId, foodIds).stream()
+                        .collect(Collectors.toMap(Food::getId, Function.identity()));
 
         List<DietPlanContent.Meal> meals = content.meals().stream()
                 .map(meal -> new DietPlanContent.Meal(meal.name(), meal.time(), meal.notes(), meal.items().stream()

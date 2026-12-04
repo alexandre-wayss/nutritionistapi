@@ -29,13 +29,14 @@ tags:
 - description: "Cadastro de pacientes (RF-02). Permissão: PATIENT_MANAGE (NUTRITIONIST).\
     \ Cada nutricionista vê apenas os pacientes sob sua responsabilidade."
   name: Pacientes
+- description: "Consulta ao catálogo global e cadastro de alimentos próprios do consultó\
+    rio (RF-09). Leitura: FOOD_CATALOG_READ; cadastro/edição/exclusão de próprios:\
+    \ FOOD_CATALOG_WRITE (NUTRITIONIST). Cada alimento informa fonte e versão; alimentos\
+    \ próprios ficam isolados por consultório."
+  name: Catálogo de alimentos
 - description: "Rascunhos, publicação versionada, plano vigente e histórico (RF-05,\
     \ RF-06). Leitura: RECORD_READ; rascunhos: RECORD_WRITE; publicação: DIET_PLAN_PUBLISH."
   name: Planos alimentares
-- description: "Consulta ao catálogo de alimentos (RF-09). Permissão: FOOD_CATALOG_READ\
-    \ (NUTRITIONIST). O catálogo é um dado de referência importado de fontes externas;\
-    \ cada alimento informa fonte e versão. Os valores servem à revisão do nutricionista."
-  name: Catálogo de alimentos
 - description: Trilha de auditoria do consultório (RF-07)
   name: Auditoria
 - description: Quem está autenticado e a quais consultórios tem acesso
@@ -86,6 +87,9 @@ paths:
           - DIET_PLAN_PUBLISHED
           - DIET_PLAN_LISTED
           - DIET_PLAN_READ
+          - CUSTOM_FOOD_CREATED
+          - CUSTOM_FOOD_UPDATED
+          - CUSTOM_FOOD_DELETED
       - description: Filtra por recurso
         in: query
         name: resourceId
@@ -164,8 +168,9 @@ paths:
       - Auditoria
   /api/v1/clinics/{clinicId}/foods:
     get:
-      description: "Ordenação estável: nome (sem acentos, A→Z), depois id. A busca\
-        \ ignora maiúsculas e acentos."
+      description: "Inclui o catálogo global e os alimentos próprios deste consultó\
+        rio. Ordenação estável: nome (sem acentos, A→Z), depois id. A busca ignora\
+        \ maiúsculas e acentos."
       operationId: searchFoods
       parameters:
       - in: path
@@ -183,7 +188,7 @@ paths:
           type: string
           maxLength: 100
           minLength: 0
-      - description: Restringe a uma fonte
+      - description: "Restringe a uma fonte (ex.: USDA_SR_LEGACY ou CLINIC_CUSTOM)"
         example: USDA_SR_LEGACY
         in: query
         name: source
@@ -192,6 +197,13 @@ paths:
           type: string
           maxLength: 40
           minLength: 0
+      - description: "Se informado, filtra apenas alimentos próprios (true) ou apenas\
+          \ globais (false)"
+        in: query
+        name: custom
+        required: false
+        schema:
+          type: boolean
       - in: query
         name: page
         required: false
@@ -245,7 +257,115 @@ paths:
       summary: Pesquisar alimentos
       tags:
       - Catálogo de alimentos
+    post:
+      description: Cria um alimento exclusivo deste consultório com fonte CLINIC_CUSTOM
+        e versão inicial 1.
+      operationId: createCustomFood
+      parameters:
+      - in: path
+        name: clinicId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CustomFoodCreateRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodDetail"
+          description: Alimento próprio criado
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Requisição inválida (validation-error, malformed-request,\
+            \ invalid-parameter)"
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Credencial ausente, inválida ou expirada (unauthorized)"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Vínculo inativo ou papel sem permissão (membership-inactive,\
+            \ insufficient-permission)"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Recurso inexistente ou de outro consultório (not-found)
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Conflito com o estado atual (ex.: stale-version)"
+      summary: Cadastrar alimento próprio do consultório
+      tags:
+      - Catálogo de alimentos
   /api/v1/clinics/{clinicId}/foods/{foodId}:
+    delete:
+      description: Só alimentos próprios sem vínculo em planos alimentares (409 food-in-use).
+        Alimentos globais respondem 409 global-food-immutable.
+      operationId: deleteCustomFood
+      parameters:
+      - in: path
+        name: clinicId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: foodId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: Alimento excluído
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Requisição inválida (validation-error, malformed-request,\
+            \ invalid-parameter)"
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Credencial ausente, inválida ou expirada (unauthorized)"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Vínculo inativo ou papel sem permissão (membership-inactive,\
+            \ insufficient-permission)"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Recurso inexistente ou de outro consultório (not-found)
+      summary: Excluir alimento próprio não utilizado
+      tags:
+      - Catálogo de alimentos
     get:
       description: Traz nutrientes por 100 g e medidas caseiras com o peso em gramas.
       operationId: getFood
@@ -296,6 +416,72 @@ paths:
                 $ref: "#/components/schemas/Problem"
           description: Recurso inexistente ou de outro consultório (not-found)
       summary: Consultar alimento
+      tags:
+      - Catálogo de alimentos
+    put:
+      description: "Substitui dados, nutrientes e medidas do alimento próprio e avanç\
+        a a versão da fonte (1, 2, 3...). Envie a version lida por último (409 stale-version).\
+        \ Alimentos globais respondem 409 global-food-immutable."
+      operationId: updateCustomFood
+      parameters:
+      - in: path
+        name: clinicId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: foodId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CustomFoodUpdateRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodDetail"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Requisição inválida (validation-error, malformed-request,\
+            \ invalid-parameter)"
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Credencial ausente, inválida ou expirada (unauthorized)"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Vínculo inativo ou papel sem permissão (membership-inactive,\
+            \ insufficient-permission)"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Recurso inexistente ou de outro consultório (not-found)
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Conflito com o estado atual (ex.: stale-version)"
+      summary: Editar alimento próprio do consultório
       tags:
       - Catálogo de alimentos
   /api/v1/clinics/{clinicId}/memberships:
@@ -2235,6 +2421,9 @@ components:
           - DIET_PLAN_PUBLISHED
           - DIET_PLAN_LISTED
           - DIET_PLAN_READ
+          - CUSTOM_FOOD_CREATED
+          - CUSTOM_FOOD_UPDATED
+          - CUSTOM_FOOD_DELETED
           example: PATIENT_CREATED
         actorUserId:
           type: string
@@ -2260,6 +2449,121 @@ components:
         resourceType:
           type: string
           example: PATIENT
+    CustomFoodCreateRequest:
+      type: object
+      description: Dados para cadastrar um alimento próprio do consultório
+      properties:
+        category:
+          type: string
+          example: Panificação
+          maxLength: 150
+          minLength: 0
+        description:
+          type: string
+          example: Pão integral caseiro
+          maxLength: 300
+          minLength: 0
+        nutrients:
+          type: array
+          description: Nutrientes por 100 g (omita os não informados; ausente é diferente
+            de zero)
+          items:
+            $ref: "#/components/schemas/CustomFoodNutrientRequest"
+          maxItems: 15
+          minItems: 0
+        portions:
+          type: array
+          description: Medidas caseiras com peso em gramas (opcional)
+          items:
+            $ref: "#/components/schemas/CustomFoodPortionRequest"
+          maxItems: 50
+          minItems: 0
+      required:
+      - description
+      - nutrients
+    CustomFoodNutrientRequest:
+      type: object
+      description: Valor de um nutriente por 100 g de parte comestível
+      properties:
+        amountPer100g:
+          type: number
+          description: Quantidade por 100 g (0 ou mais; até 4 casas decimais)
+          example: 250.0
+          minimum: 0
+        code:
+          type: string
+          description: Código do nutriente no catálogo
+          example: ENERGY_KCAL
+          maxLength: 40
+          minLength: 0
+        derivationCode:
+          type: string
+          description: "Como o valor foi obtido (opcional, ex.: LABEL, A, NC)"
+          example: LABEL
+          maxLength: 10
+          minLength: 0
+      required:
+      - amountPer100g
+      - code
+    CustomFoodPortionRequest:
+      type: object
+      description: Medida caseira e o peso equivalente em gramas
+      properties:
+        amount:
+          type: number
+          description: Quantidade na medida (maior que zero; até 3 casas decimais)
+          example: 1
+          minimum: 0.001
+        description:
+          type: string
+          example: fatia média
+          maxLength: 150
+          minLength: 0
+        gramWeight:
+          type: number
+          description: Peso da medida em gramas (maior que zero; até 2 casas decimais)
+          example: 45.0
+          minimum: 0.01
+      required:
+      - amount
+      - description
+      - gramWeight
+    CustomFoodUpdateRequest:
+      type: object
+      description: Substitui todos os dados do alimento próprio. Envie a version lida
+        por último.
+      properties:
+        category:
+          type: string
+          example: Panificação
+          maxLength: 150
+          minLength: 0
+        description:
+          type: string
+          example: Pão integral caseiro
+          maxLength: 300
+          minLength: 0
+        nutrients:
+          type: array
+          items:
+            $ref: "#/components/schemas/CustomFoodNutrientRequest"
+          maxItems: 15
+          minItems: 0
+        portions:
+          type: array
+          items:
+            $ref: "#/components/schemas/CustomFoodPortionRequest"
+          maxItems: 50
+          minItems: 0
+        version:
+          type: integer
+          format: int64
+          description: Versão lida por último (controle de concorrência)
+          example: 0
+      required:
+      - description
+      - nutrients
+      - version
     DietPlanContent:
       type: object
       description: Conteúdo completo do plano (substitui o anterior ao editar)
@@ -2738,11 +3042,21 @@ components:
       properties:
         category:
           type: string
+        createdAt:
+          type: string
+          format: date-time
+        createdBy:
+          type: string
+          format: uuid
+          description: Profissional que cadastrou (apenas alimentos próprios)
+        custom:
+          type: boolean
+          description: Verdadeiro quando cadastrado pelo consultório
         description:
           type: string
         externalId:
           type: string
-          description: Identificador do alimento na fonte
+          description: Identificador do alimento na fonte (nulo em alimentos próprios)
           example: "168878"
         id:
           type: string
@@ -2761,6 +3075,15 @@ components:
         sourceVersion:
           type: string
           example: 2018-04
+        updatedAt:
+          type: string
+          format: date-time
+        version:
+          type: integer
+          format: int64
+          description: Versão de edição (controle de concorrência; nulo em alimentos
+            globais)
+          example: 0
     FoodNutrientAmount:
       type: object
       description: Valor de um nutriente por 100 g de parte comestível
@@ -2797,6 +3120,11 @@ components:
           type: number
           description: "Peso da medida, em gramas"
           example: 158.0
+        position:
+          type: integer
+          format: int32
+          description: Posição da medida (usada em `catalogPortionPosition` no plano)
+          example: 1
     FoodSummary:
       type: object
       description: Alimento na lista de busca
@@ -2805,6 +3133,9 @@ components:
           type: string
           description: Grupo de alimentos na fonte
           example: Cereal Grains and Pasta
+        custom:
+          type: boolean
+          description: Verdadeiro quando cadastrado pelo consultório
         description:
           type: string
           description: Nome na fonte (a USDA publica em inglês)

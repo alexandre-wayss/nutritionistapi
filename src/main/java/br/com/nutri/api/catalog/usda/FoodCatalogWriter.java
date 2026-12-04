@@ -33,18 +33,19 @@ public class FoodCatalogWriter {
 
     @Transactional
     public void saveAll(String sourceCode, String sourceVersion, List<ImportedFood> foods) {
+        var now = java.sql.Timestamp.from(Times.now());
         for (ImportedFood food : foods) {
             UUID id = jdbc.queryForObject("""
                     insert into food (id, source_code, source_version, external_id, description, search_name,
-                                      category, created_at)
-                    values (?, ?, ?, ?, ?, ?, ?, ?)
-                    on conflict (source_code, source_version, external_id)
+                                      category, created_at, updated_at)
+                    values (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    on conflict (source_code, source_version, external_id) where clinic_id is null
                     do update set description = excluded.description, search_name = excluded.search_name,
-                                  category = excluded.category
+                                  category = excluded.category, updated_at = excluded.updated_at
                     returning id
                     """, UUID.class, UUID.randomUUID(), sourceCode, sourceVersion, food.externalId(),
                     food.description(), SearchText.normalize(food.description()), food.category(),
-                    java.sql.Timestamp.from(Times.now()));
+                    now, now);
 
             jdbc.update("delete from food_nutrient where food_id = ?", id);
             jdbc.update("delete from food_portion where food_id = ?", id);

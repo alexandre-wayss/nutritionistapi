@@ -21,7 +21,7 @@ Referência detalhada de autenticação, fluxo clínico, erros e decisões. Para
 
 | Papel | Permissões |
 | --- | --- |
-| `NUTRITIONIST` | `PATIENT_MANAGE`, `RECORD_READ`, `RECORD_WRITE`, `DIET_PLAN_PUBLISH`, `FOOD_CATALOG_READ` |
+| `NUTRITIONIST` | `PATIENT_MANAGE`, `RECORD_READ`, `RECORD_WRITE`, `DIET_PLAN_PUBLISH`, `FOOD_CATALOG_READ`, `FOOD_CATALOG_WRITE` |
 | `CLINIC_ADMIN` | `MEMBERSHIP_MANAGE`, `AUDIT_READ` (sem acesso clínico) |
 | `RECEPTIONIST` | nenhuma ainda (reservado para a agenda, etapa 2) |
 
@@ -166,16 +166,45 @@ curl -s "$PAC/diet-plans?status=PUBLISHED" -H "$AUTH"
 
 ### 5. Catálogo de alimentos (RF-09)
 
-O catálogo é um dado de referência importado da USDA (FoodData Central, conjunto **SR Legacy**, licença CC0).
-Só nutricionistas (`FOOD_CATALOG_READ`) consultam. Cada alimento informa a **fonte e a versão** de onde veio.
+O catálogo reúne a base de referência importada da USDA (FoodData Central, conjunto **SR Legacy**, licença CC0)
+e os **alimentos próprios de cada consultório**. Só nutricionistas consultam (`FOOD_CATALOG_READ`) e gerenciam
+alimentos próprios (`FOOD_CATALOG_WRITE`). Cada alimento informa a **fonte e a versão** de onde veio.
 Os valores são **por 100 g de parte comestível** e servem à revisão do nutricionista.
 
 ```bash
-# Pesquisar (ignora maiúsculas e acentos; os nomes da USDA estão em inglês)
+# Pesquisar (inclui globais + próprios do consultório; ignora maiúsculas e acentos)
 curl -s "$API/foods?q=rice&size=5" -H "$AUTH"
+
+# Filtrar apenas alimentos próprios do consultório
+curl -s "$API/foods?custom=true" -H "$AUTH"
 
 # Detalhe: nutrientes por 100 g e medidas caseiras com o peso em gramas
 curl -s $API/foods/<foodId> -H "$AUTH"
+
+# Cadastrar alimento próprio do consultório (fonte CLINIC_CUSTOM, versão inicial "1")
+curl -s -X POST $API/foods -H "$AUTH" -H 'Content-Type: application/json' -d '{
+  "description": "Pão integral caseiro",
+  "category": "Panificação",
+  "nutrients": [
+    {"code": "ENERGY_KCAL", "amountPer100g": 240, "derivationCode": "LABEL"},
+    {"code": "PROTEIN", "amountPer100g": 9.5}
+  ],
+  "portions": [
+    {"amount": 1, "description": "fatia média", "gramWeight": 45}
+  ]
+}'
+
+# Editar alimento próprio (envie a version lida; incrementa sourceVersion para "2", "3"...)
+curl -s -X PUT $API/foods/<foodId> -H "$AUTH" -H 'Content-Type: application/json' -d '{
+  "version": 0,
+  "description": "Pão integral caseiro revisado",
+  "category": "Panificação",
+  "nutrients": [{"code": "ENERGY_KCAL", "amountPer100g": 250}],
+  "portions": [{"amount": 1, "description": "fatia média", "gramWeight": 45}]
+}'
+
+# Excluir alimento próprio (só quando não está ligado a nenhum plano alimentar)
+curl -s -X DELETE $API/foods/<foodId> -H "$AUTH"
 ```
 
 * Nutriente sem dado na fonte **não aparece** na lista (ausente ≠ zero). Zero informado pela fonte aparece como `0`.
@@ -183,8 +212,15 @@ curl -s $API/foods/<foodId> -H "$AUTH"
   colesterol, sódio, cálcio, ferro, magnésio, potássio, zinco e vitamina C.
 * Arredondamento na importação: `HALF_UP`, 4 casas para nutrientes, 3 para a quantidade de uma medida caseira
   e 2 para o peso em gramas.
-* O catálogo está **ligado aos planos** (veja "Nutrientes no plano" abaixo). Alimentos próprios do consultório e
-  receitas são as próximas tarefas do RF-09.
+* **Alimentos próprios do consultório**:
+  * ficam isolados por consultório (`404 not-found` para outros consultórios; um plano de outro consultório também não
+    pode referenciá-los);
+  * gravam `sourceCode = "CLINIC_CUSTOM"` e `sourceVersion = "1"` na criação, avançando (`"2"`, `"3"`...) a cada edição;
+  * alterações geram eventos na auditoria (`CUSTOM_FOOD_CREATED`, `CUSTOM_FOOD_UPDATED`, `CUSTOM_FOOD_DELETED`);
+  * alimentos globais (USDA) são somente leitura (`409 global-food-immutable`);
+  * alimento próprio já referenciado em algum plano não pode ser excluído (`409 food-in-use`);
+  * código de nutriente desconhecido ou repetido responde `400 invalid-nutrient`.
+* O catálogo está **ligado aos planos** (veja "Nutrientes no plano" abaixo). Receitas são a próxima tarefa do RF-09.
 
 #### Nutrientes no plano (RF-09, parte 2)
 
@@ -304,5 +340,6 @@ Todos os erros seguem `application/problem+json` (RFC 9457):
 * **Catálogo de alimentos (RF-09)**: modelo híbrido. Base inicial do USDA SR Legacy (CC0), copiada para o banco por um
   importador sob demanda; a API nunca consulta a USDA em tempo real, para o catálogo não mudar sob planos já
   publicados. Fonte e versão ficam em cada alimento; outras fontes (TACO, por exemplo) entram como novas linhas
-  em `food_source`. Os nomes continuam em inglês, como na fonte. Alimentos próprios do consultório vêm numa
-  migração futura.
+  em `food_source`. Os nomes da USDA continuam em inglês, como na fonte. Cada consultório também pode cadastrar,
+  editar e excluir alimentos próprios (`sourceCode = CLINIC_CUSTOM`, versão incremental `"1"`, `"2"`...), visíveis
+  apenas para o próprio consultório.
