@@ -12,8 +12,9 @@ import org.hibernate.type.SqlTypes;
 /**
  * Alimento com quantidade e unidade; usado em itens e em substituições.
  *
- * <p>Os quatro últimos campos são opcionais e ligam o item ao catálogo (RF-09): o alimento, a medida caseira do
- * catálogo ou o peso em gramas informado, e a cópia dos nutrientes calculados.
+ * <p>Os cinco últimos campos são opcionais e ligam o item ao catálogo (RF-09): um alimento ({@code catalogFoodId})
+ * ou uma receita ({@code recipeId}), a medida caseira do catálogo ou o peso em gramas informado, e a cópia dos
+ * nutrientes calculados.
  */
 @Embeddable
 public record FoodPortion(
@@ -23,6 +24,7 @@ public record FoodPortion(
         @Column(name = "household_measure") String householdMeasure,
         @Column(name = "notes") String notes,
         @Column(name = "catalog_food_id") UUID catalogFoodId,
+        @Column(name = "recipe_id") UUID recipeId,
         @Column(name = "catalog_portion_position") Integer catalogPortionPosition,
         @Column(name = "gram_weight", precision = 10, scale = 2) BigDecimal gramWeight,
         @JdbcTypeCode(SqlTypes.JSON) @Column(name = "nutrition", columnDefinition = "jsonb") ItemNutrition nutrition) {
@@ -30,6 +32,14 @@ public record FoodPortion(
     /** Alimento de texto livre, sem ligação com o catálogo. */
     public FoodPortion(String foodName, BigDecimal quantity, PortionUnit unit, String householdMeasure,
             String notes) {
-        this(foodName, quantity, unit, householdMeasure, notes, null, null, null, null);
+        this(foodName, quantity, unit, householdMeasure, notes, null, null, null, null, null);
+    }
+
+    /** Alimento ligado ao catálogo por {@code catalogFoodId}, sem receita. */
+    public FoodPortion(String foodName, BigDecimal quantity, PortionUnit unit, String householdMeasure,
+            String notes, UUID catalogFoodId, Integer catalogPortionPosition, BigDecimal gramWeight,
+            ItemNutrition nutrition) {
+        this(foodName, quantity, unit, householdMeasure, notes, catalogFoodId, null, catalogPortionPosition,
+                gramWeight, nutrition);
     }
 }

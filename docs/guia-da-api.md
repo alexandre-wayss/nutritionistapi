@@ -218,34 +218,81 @@ curl -s -X DELETE $API/foods/<foodId> -H "$AUTH"
   * gravam `sourceCode = "CLINIC_CUSTOM"` e `sourceVersion = "1"` na criação, avançando (`"2"`, `"3"`...) a cada edição;
   * alterações geram eventos na auditoria (`CUSTOM_FOOD_CREATED`, `CUSTOM_FOOD_UPDATED`, `CUSTOM_FOOD_DELETED`);
   * alimentos globais (USDA) são somente leitura (`409 global-food-immutable`);
-  * alimento próprio já referenciado em algum plano não pode ser excluído (`409 food-in-use`);
+  * alimento próprio já referenciado em algum plano ou receita não pode ser excluído (`409 food-in-use`);
   * código de nutriente desconhecido ou repetido responde `400 invalid-nutrient`.
-* O catálogo está **ligado aos planos** (veja "Nutrientes no plano" abaixo). Receitas são a próxima tarefa do RF-09.
+* O catálogo está **ligado aos planos** (veja "Nutrientes no plano" abaixo), incluindo receitas do consultório.
 
-#### Nutrientes no plano (RF-09, parte 2)
+#### Receitas do consultório (RF-09)
 
-Itens e substituições do plano aceitam três campos opcionais. Sem `catalogFoodId` o item continua sendo texto livre
-e **não entra nos totais**.
+Receitas combinam alimentos do catálogo (globais ou próprios do consultório) e calculam o total e os valores
+por porção. Ficam isoladas por consultório (`FOOD_CATALOG_READ` para consultar; `FOOD_CATALOG_WRITE` para manter).
+
+```bash
+# Cadastrar receita (cada ingrediente informa grams OU catalogPortionPosition + portionQuantity)
+curl -s -X POST $API/recipes -H "$AUTH" -H 'Content-Type: application/json' -d '{
+  "name": "Bolo de banana com aveia",
+  "preparation": "Amassar as bananas, misturar a aveia e assar por 30 min.",
+  "yieldPortions": 8,
+  "yieldDescription": "8 fatias médias",
+  "ingredients": [
+    {"foodId": "<usdaFoodId>", "catalogPortionPosition": 1, "portionQuantity": 2},
+    {"foodId": "<customFoodId>", "grams": 150}
+  ]
+}'
+
+# Pesquisar e consultar (traz composição por ingrediente, total e perPortion)
+curl -s "$API/recipes?q=bolo" -H "$AUTH"
+curl -s $API/recipes/<recipeId> -H "$AUTH"
+
+# Editar (envie a version lida; incrementa sourceVersion para "2", "3"...)
+curl -s -X PUT $API/recipes/<recipeId> -H "$AUTH" -H 'Content-Type: application/json' -d '{
+  "version": 0,
+  "name": "Bolo de banana com aveia",
+  "yieldPortions": 8,
+  "ingredients": [{"foodId": "<usdaFoodId>", "grams": 200}]
+}'
+
+# Excluir receita não ligada a planos alimentares
+curl -s -X DELETE $API/recipes/<recipeId> -H "$AUTH"
+```
+
+* Grava `sourceCode = "CLINIC_RECIPE"` e `sourceVersion = "1"` na criação, avançando (`"2"`, `"3"`...) a cada edição.
+* Ingredientes inválidos (alimento inexistente/de outro consultório, medida inexistente, gramas e medida juntos)
+  respondem `400 invalid-recipe-ingredient`.
+* Receita vinculada a um plano não pode ser excluída (`409 recipe-in-use`).
+* Ações geram eventos na auditoria (`RECIPE_CREATED`, `RECIPE_UPDATED`, `RECIPE_DELETED`).
+
+#### Nutrientes no plano (RF-09, partes 2 e 4)
+
+Itens e substituições do plano aceitam campos opcionais para ligar a um alimento (`catalogFoodId`) ou a uma
+receita (`recipeId`). Sem nenhum dos dois o item continua sendo texto livre e **não entra nos totais**.
 
 | Campo | Para quê |
 | --- | --- |
-| `catalogFoodId` | Alimento do catálogo (veja `GET /foods`). |
+| `catalogFoodId` | Alimento do catálogo (veja `GET /foods`). Não combina com `recipeId`. |
+| `recipeId` | Receita do consultório (veja `GET /recipes`). Não combina com `catalogFoodId` nem `catalogPortionPosition`. |
 | `catalogPortionPosition` | Medida caseira do catálogo (posição em `portions` do alimento), ex.: "1 cup = 158 g". A quantidade é convertida em gramas. |
 | `gramWeight` | Peso total do item, em gramas, informado pelo profissional, para medidas que o catálogo não conhece (0,01 a 100.000). |
 
 ```bash
-# 150 g de um alimento do catálogo
+# 150 g de um alimento do catálogo + 1 porção de receita
 curl -s -X POST $PAC/diet-plans -H "$AUTH" -H 'Content-Type: application/json' -d '{
   "title": "Plano com nutrientes",
   "meals": [{"name": "Almoço", "items": [
     {"foodName": "Arroz", "quantity": 150, "unit": "GRAM", "catalogFoodId": "<foodId>"},
+    {"foodName": "Bolo caseiro", "quantity": 1, "unit": "PORTION", "recipeId": "<recipeId>"},
     {"foodName": "Feijão", "quantity": 2, "unit": "TABLESPOON", "catalogFoodId": "<foodId>", "gramWeight": 30}]}]}'
 ```
 
-* **Gramas do item**, nesta ordem: unidade `GRAM` usa a quantidade; senão `catalogPortionPosition`
+* **Gramas do item (alimento):** unidade `GRAM` usa a quantidade; senão `catalogPortionPosition`
   (quantidade ÷ quantidade da medida × peso da medida); senão `gramWeight`; senão **não há conversão** e o item
-  fica sem cálculo. `catalogPortionPosition` e `gramWeight` juntos, `GRAM` com qualquer um dos dois, ou medida sem
-  alimento, são recusados (400 `invalid-catalog-reference`).
+  fica sem cálculo.
+* **Cálculo com receita (`recipeId`):** unidade `GRAM` ou `gramWeight` calculam proporcionalmente sobre o total da
+  receita; unidade `PORTION` multiplica a composição por porção da receita. Outras unidades sem `gramWeight` deixam o
+  item sem cálculo (`calculated = false`).
+* Combinações contraditórias (`catalogFoodId` com `recipeId`, `recipeId` com `catalogPortionPosition`,
+  `catalogPortionPosition` com `gramWeight`, `GRAM` com qualquer peso/medida, ou medida sem alimento) são recusadas
+  com `400 invalid-catalog-reference`.
 * **Cálculo:** quantidade por 100 g × gramas ÷ 100, `HALF_UP`, 2 casas por item. Só entram os nutrientes que o
   alimento tem (ausente ≠ zero).
 * **Resposta:** cada item traz `calculated` e `nutrition` (fonte, versão, gramas e nutrientes com nome e unidade).
@@ -337,9 +384,10 @@ Todos os erros seguem `application/problem+json` (RFC 9457):
 * **Plano vigente**: um por paciente (premissa atual). Publicação com data futura e planos simultâneos por objetivo
   ficam para decisão com o nutricionista.
 * **Logs sem dados clínicos**: corpos de requisição nunca são registrados; cada linha de log traz o `requestId`.
-* **Catálogo de alimentos (RF-09)**: modelo híbrido. Base inicial do USDA SR Legacy (CC0), copiada para o banco por um
+* **Catálogo de alimentos e receitas (RF-09)**: modelo híbrido. Base inicial do USDA SR Legacy (CC0), copiada para o banco por um
   importador sob demanda; a API nunca consulta a USDA em tempo real, para o catálogo não mudar sob planos já
   publicados. Fonte e versão ficam em cada alimento; outras fontes (TACO, por exemplo) entram como novas linhas
   em `food_source`. Os nomes da USDA continuam em inglês, como na fonte. Cada consultório também pode cadastrar,
-  editar e excluir alimentos próprios (`sourceCode = CLINIC_CUSTOM`, versão incremental `"1"`, `"2"`...), visíveis
-  apenas para o próprio consultório.
+  editar e excluir alimentos próprios (`sourceCode = CLINIC_CUSTOM`) e receitas (`sourceCode = CLINIC_RECIPE`), ambos
+  com versão incremental (`"1"`, `"2"`...) e isolados por consultório; planos publicados mantêm a cópia nutricional
+  congelada mesmo após alterações em alimentos ou receitas.

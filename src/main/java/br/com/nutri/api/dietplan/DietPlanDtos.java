@@ -34,8 +34,11 @@ public final class DietPlanDtos {
             @Schema(description = "Medida caseira livre", example = "2 fatias finas") @Size(max = 100)
             String householdMeasure,
             @Schema(example = "Pode tostar.") @Size(max = 1000) String notes,
-            @Schema(description = "Alimento do catálogo (RF-09). Sem ele o item é texto livre e não entra no cálculo.")
+            @Schema(description = "Alimento do catálogo (RF-09). Não combina com `recipeId`. Sem ambos, o item é texto livre.")
             UUID catalogFoodId,
+            @Schema(description = "Receita do consultório (RF-09). Não combina com `catalogFoodId` nem `catalogPortionPosition`. "
+                    + "Calcula automaticamente com unidade `PORTION`, `GRAM` ou `gramWeight`.")
+            UUID recipeId,
             @Schema(description = "Medida caseira do catálogo para esse alimento (posição em `portions` do alimento). "
                     + "Converte a quantidade em gramas. Não combina com `gramWeight`.", example = "1")
             @Positive Integer catalogPortionPosition,
@@ -53,14 +56,14 @@ public final class DietPlanDtos {
             // Escala fixa de 2 casas (coluna numeric(8,2)); já validado com no máximo 2 casas, sem arredondamento.
             // A cópia dos nutrientes nunca vem do cliente: é calculada no servidor.
             return new FoodPortion(foodName.strip(), quantity.setScale(2), unit, blankToNull(householdMeasure),
-                    blankToNull(notes), catalogFoodId, catalogPortionPosition,
+                    blankToNull(notes), catalogFoodId, recipeId, catalogPortionPosition,
                     gramWeight == null ? null : gramWeight.setScale(2), null);
         }
 
         static Portion from(FoodPortion p, Map<String, Nutrient> nutrients) {
             return new Portion(p.foodName(), p.quantity(), p.unit(), p.householdMeasure(), p.notes(),
-                    p.catalogFoodId(), p.catalogPortionPosition(), p.gramWeight(), p.nutrition() != null,
-                    NutritionCopy.from(p.nutrition(), nutrients));
+                    p.catalogFoodId(), p.recipeId(), p.catalogPortionPosition(), p.gramWeight(),
+                    p.nutrition() != null, NutritionCopy.from(p.nutrition(), nutrients));
         }
     }
 
@@ -73,7 +76,9 @@ public final class DietPlanDtos {
             @Schema(example = "SLICE", requiredMode = Schema.RequiredMode.REQUIRED) @NotNull PortionUnit unit,
             @Schema(example = "2 fatias") @Size(max = 100) String householdMeasure,
             @Size(max = 1000) String notes,
-            @Schema(description = "Alimento do catálogo (RF-09)") UUID catalogFoodId,
+            @Schema(description = "Alimento do catálogo (RF-09). Não combina com `recipeId`.") UUID catalogFoodId,
+            @Schema(description = "Receita do consultório (RF-09). Não combina com `catalogFoodId` nem `catalogPortionPosition`.")
+            UUID recipeId,
             @Schema(description = "Medida caseira do catálogo para esse alimento", example = "1")
             @Positive Integer catalogPortionPosition,
             @Schema(description = "Peso total do item em gramas, para medidas que o catálogo não conhece",
@@ -91,13 +96,13 @@ public final class DietPlanDtos {
             List<FoodPortion> subs = substitutions == null ? List.of()
                     : substitutions.stream().map(Portion::toPortion).toList();
             return new DietPlanContent.Item(new Portion(foodName, quantity, unit, householdMeasure, notes,
-                    catalogFoodId, catalogPortionPosition, gramWeight, null, null).toPortion(), subs);
+                    catalogFoodId, recipeId, catalogPortionPosition, gramWeight, null, null).toPortion(), subs);
         }
 
         static Item from(DietPlanContent.Item item, Map<String, Nutrient> nutrients) {
             FoodPortion p = item.portion();
             return new Item(p.foodName(), p.quantity(), p.unit(), p.householdMeasure(), p.notes(), p.catalogFoodId(),
-                    p.catalogPortionPosition(), p.gramWeight(), p.nutrition() != null,
+                    p.recipeId(), p.catalogPortionPosition(), p.gramWeight(), p.nutrition() != null,
                     NutritionCopy.from(p.nutrition(), nutrients),
                     item.substitutions().stream().map(sub -> Portion.from(sub, nutrients)).toList());
         }

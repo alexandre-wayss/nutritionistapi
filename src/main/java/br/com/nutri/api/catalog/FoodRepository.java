@@ -21,4 +21,7 @@ public interface FoodRepository extends JpaRepository<Food, UUID>, JpaSpecificat
             + "or exists(select 1 from diet_plan_substitution where catalog_food_id = :foodId)",
             nativeQuery = true)
     boolean isUsedInDietPlans(@Param("foodId") UUID foodId);
+
+    @Query(value = "select exists(select 1 from recipe_ingredient where food_id = :foodId)", nativeQuery = true)
+    boolean isUsedInRecipes(@Param("foodId") UUID foodId);
 }

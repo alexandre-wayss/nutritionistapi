@@ -78,9 +78,9 @@ public class FoodCatalogService {
     public void deleteCustom(ClinicContext ctx, UUID foodId) {
         Food food = findVisible(ctx.clinicId(), foodId);
         ensureEditableCustom(food);
-        if (foods.isUsedInDietPlans(foodId)) {
+        if (foods.isUsedInDietPlans(foodId) || foods.isUsedInRecipes(foodId)) {
             throw ApiException.conflict("food-in-use",
-                    "Este alimento está vinculado a um plano alimentar e não pode ser excluído.");
+                    "Este alimento está vinculado a um plano alimentar ou receita e não pode ser excluído.");
         }
         foods.delete(food);
         foods.flush();
